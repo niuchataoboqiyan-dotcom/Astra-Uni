@@ -1,0 +1,121 @@
+const {app,BrowserWindow,ipcMain,dialog,Menu}=require('electron')
+const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto'),{pathToFileURL}=require('node:url')
+const core=require('./core.cjs'),vault=require('./vault.cjs')
+app.setName('Astra-Uni')
+const base=path.join(app.getPath('userData'),'spaces')
+const dictionary=require('./en.json')
+const localeFile=path.join(app.getPath('userData'),'language.txt')
+let lang=fs.existsSync(localeFile)&&fs.readFileSync(localeFile,'utf8')==='zh-CN'?'zh-CN':'en'
+global.astraT=text=>lang==='en'?(dictionary[text]??text):text
+ipcMain.on('locale',e=>{e.returnValue={lang,dictionary}})
+const page=path.join(__dirname,'index.html')
+let win,space,store,linking=false,logging=null
+function lock(){space?.lock();space=store=null}
+function change(i,slot){
+ const size=store.slots.length,before=store.slots[i];store.slots[i]=slot
+ try{space.save()}catch(e){store.slots[i]=before;store.slots.length=size;throw e}
+ store.reset()
+}
+const fail=msg=>({error:msg})
+async function handle(method,param={}){
+ if(method==='resumeUI')return store?{...store.describe(),pid:space.data.active}:null
+ if(method==='language'){
+ if(linking||store?.queues.size)return fail('请等待任务或登录完成')
+ lang=param.lang==='zh-CN'?'zh-CN':'en'
+ fs.writeFileSync(localeFile,lang)
+ if(space){space.data.active=param.id;space.save()}
+ return {ok:true}
+ }
+ if(method==='auth'){
+ if(space)return fail('请先退出当前账号')
+ try{space=vault.open(base,param.user,param.pass,param.create===true);store=core.createStore(space);return {...store.describe(),pid:space.data.active}}
+ catch(e){lock();return fail(e.message.startsWith('用户')?e.message:'本机存储不可用，未覆盖记录。')}
+ }
+ if(!store)return fail('请登录')
+ if(method==='request'){
+ if(linking&&param.route==='/send')return {status:423}
+ return store.request(param.route,param.obj)
+ }
+ if(linking||store.queues.size)return fail('请等待任务或登录完成')
+ if(method==='appearance'){
+ const displayName=typeof param.displayName==='string'?param.displayName.trim():''
+ if(!displayName||displayName.length>24||/[\x00-\x1f\x7f]/.test(displayName))return fail('请输入 1 至 24 个字符')
+ const d=space.data,old={displayName:d.displayName,trail:d.trail}
+ Object.assign(d,{displayName,trail:param.trail===true})
+ try{space.save()}catch(e){Object.assign(d,old);throw e}
+ return store.describe()
+ }
+ if(method==='logout'){lock();return {ok:true}}
+ if(method==='models'){
+ try{
+ const u=new URL(param.base)
+ if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||!param.key)throw Error()
+ u.pathname=u.pathname.replace(/\/+$/,'')+'/models'
+ const r=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+param.key.trim()}})
+ const models=(await r.json()).data.map(m=>m.id).filter(m=>typeof m==='string'&&m.length<180)
+ if(!models.length)throw Error()
+ return {models}
+ }catch{return fail('未能获取模型列表，检查密钥或手动填写模型 ID。')}
+ }
+ const i=param.i
+ if(!Number.isInteger(i)||i<0||i>store.slots.length)return fail('成员编号错误')
+ const prev=store.slots[i]
+ if(method==='unlink'){
+ if(!prev||linking)return fail('成员编号错误')
+ if(prev?.type==='chatgpt'){
+ const dir=store.folder(i)
+ if(fs.existsSync(dir)&&!await new Promise(resolve=>{
+ const proc=core.execute(['logout'],dir,dir);proc.stdout.resume();proc.on('error',()=>resolve(false));proc.on('close',c=>resolve(c===0))
+ }))return fail('未能退出 ChatGPT，请稍后重试')
+ }
+ change(i,null);return store.describe()
+ }
+ if(method!=='connect'||prev||i!==store.slots.length)return fail('请先解除原连接')
+ const name=param.name.trim()
+ if(!/^[\p{L}\p{N}_-]{1,18}$/u.test(name)||(name==='所有人'||name.toLowerCase()==='everyone')||store.slots.some(s=>s?.name.toLowerCase()===name.toLowerCase()))return fail('请使用 1–18 位字母、文字、数字或短横线，昵称不能重复')
+ const slot={uuid:randomUUID(),name,avatar:Number.isInteger(param.avatar)&&param.avatar>=0&&param.avatar<9?param.avatar:0,type:param.type}
+ linking=true
+ try{
+ if(slot.type==='api'){
+ Object.assign(slot,{base:param.base.trim(),key:param.key.trim(),model:param.model.trim()})
+ if(!slot.key||!slot.model)return fail('请填写模型名和 API Key')
+ await core.chat(slot,[{role:'user',content:'Reply OK.'}])
+ }else if(slot.type==='chatgpt'){
+ const dir=path.join(space.dir,'codex',slot.uuid)
+ fs.mkdirSync(dir,{recursive:true,mode:0o700})
+ fs.writeFileSync(path.join(dir,'config.toml'),'cli_auth_credentials_store = "file"\n')
+ const ok=await new Promise(resolve=>{
+ const proc=logging=core.execute(['login'],dir,dir)
+ proc.stdout.resume()
+ const timer=setTimeout(()=>proc.kill(),240000)
+ proc.once('error',()=>resolve(false));proc.once('close',code=>{clearTimeout(timer);resolve(code===0)})
+ })
+ if(!ok)return fail('登录未完成，请重试并在浏览器中确认授权。')
+ await core.info(dir,false)
+ }else return fail('未知连接类型')
+ change(i,slot);return store.describe()
+ }catch(e){return fail(/^API 返回 \d+$/.test(e.message)?e.message+'，请核对密钥、额度与模型名。':'连接失败，请检查网络、登录或接口地址。')}
+ finally{linking=false;logging=null}
+}
+if(!app.requestSingleInstanceLock())app.quit()
+else{
+ app.on('second-instance',()=>{win?.restore();win?.show()})
+ ipcMain.handle('astra',async(e,m,p)=>{
+ if(e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==pathToFileURL(page).href)return fail('页面不可用')
+ if(m==='cancel'){logging?.kill();return {}}
+ try{return await handle(m,p)}catch{return fail('操作失败，请检查本机存储或网络。')}
+ })
+ app.whenReady().then(()=>{
+ if(process.platform!=='darwin')Menu.setApplicationMenu(null)
+ win=new BrowserWindow({width:1330,height:890,minWidth:760,minHeight:600,title:'Astra-Uni',backgroundColor:'#f6faff',icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false,partition:'astra'}})
+ win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+ win.webContents.on('will-navigate',(e,url)=>{if(url!==pathToFileURL(page).href)e.preventDefault()})
+ win.webContents.session.setPermissionRequestHandler((w,p,cb)=>cb(false))
+ win.on('close',e=>{
+ if(linking||store?.queues.size){e.preventDefault();dialog.showMessageBox(win,{message:global.astraT('请等待回复完成，或取消正在进行的账号连接。')})}
+ })
+ win.loadFile(page)
+ })
+ app.on('window-all-closed',()=>{lock();app.quit()})
+}
+

@@ -1,0 +1,38 @@
+Astra-Uni 0.3.0   |   Desktop preview
+
+Windows x64: Extract the whole folder and open Astra-Uni.exe. Keep resources and the other files alongside it.
+macOS 13+: Choose arm64 for Apple silicon or x64 for Intel. Extract the archive and open Astra-Uni.app. The macOS builds are unsigned and not notarized or tested on a Mac. If your system blocks launch, do not disable security protections.
+
+First launch
+Create a local account. There is no cloud sync or password recovery. Use the language button on the account screen or sidebar for Simplified Chinese.
+Connect one or more members. Choose an avatar and name for each. ChatGPT uses the bundled Codex CLI and browser sign-in. For a compatible API, select a trusted provider, paste your API key, load or enter a chat model ID, then test and save. The test may incur a small charge. ChatGPT subscriptions and API billing are separate.
+
+Projects
+Select a project, then switch between Chat and Project decisions. Save a message or selected excerpt as a decision after editing it. Decisions are sent with future requests in this project. Deleting a decision cannot retract copies already sent.
+Messages go to the first connected member by default. Use @ to choose a member or @everyone. With at least three members, Team up once assigns work and summarizes replies. Review last replies asks the members after the first to review one another’s replies in a ring. Direct mentions take priority. This is a text workspace. Dictation uses the system shortcut.
+
+Privacy
+Astra-Uni stores accounts, projects, decisions, drafts and API keys on this computer. App records are encrypted with a key derived from your password. The bundled Codex CLI retains its own sign-in and session files outside the app vault. Use separate operating-system accounts on shared machines. Disconnecting a member does not erase historical chats. Deleting a project does not erase Codex sessions or records previously sent to providers.
+Online AI requests send relevant messages and project decisions to the provider you choose. Team and review modes also share task content or replies with participants. API members use up to six prior turns per project. Codex members resume their own sessions. Costs, data handling and limits depend on providers.
+Electron 45.8.1 and OpenAI Codex CLI 0.178.0 are bundled. See LICENSE, LICENSES.chromium.html and the notices under codex.
+
+简体中文
+在登录页右上角或项目侧栏切换语言。账号和项目仅保存在本机。忘记密码无法恢复。
+
+Windows 64 位：完整解压文件夹，双击 Astra-Uni.exe。保留同目录的 resources 等运行文件。
+macOS 13+：Apple 芯片选择 arm64，Intel 选择 x64。用访达解压，打开 Astra-Uni.app。当前为未签名、未公证的测试构建，尚未在 Mac 实机验证。系统可能阻止打开，请勿关闭系统安全保护。
+
+第一次打开
+1. 创建本机用户名和密码。请妥善保存密码，无法通过云端重置。首次进入可以先关闭连接窗口查看项目。
+2. 点击连接 AI。一位即可开始，可继续添加成员，可使用不同服务。成员昵称不要重复。
+3. ChatGPT 使用随包 Codex CLI 打开官方浏览器授权。需具备可用的 Codex 权限，授权完成后回到软件。不会自动使用系统已有的登录。
+4. 已有 API Key 可选服务商，粘贴密钥，获取模型列表并选择支持聊天的模型，也能手填模型 ID。自定义服务需支持 HTTPS、Bearer、OpenAI Chat Completions 非流式格式。保存时会发一条短验证请求，调用可能计费。密钥只能从服务商获取。ChatGPT 订阅和 API 计费分开。
+
+项目
+左侧选择或创建项目，项目下有对话和项目共识。每个成员的会话按项目分开，普通消息给第一位已连接成员，输入 @ 或点昵称指定成员。@所有人 会分别发送给已连接成员。至少三位连接时可选择本次协作或互查。文字讨论为主，不会自动代为操作本机文件。系统听写通过输入框与系统快捷键使用。
+选择消息中的一段字或整条消息，点加入项目共识，编辑后保存。共识可增删改，总长 6000 字。每次与该项目成员对话时会附带当前共识。删除共识不能撤回已发送的消息。协作、互查时按模式传递相应任务和结果。成员名称是显示名，不代表不同的付费账户。
+API 成员每次附带自己在该项目最近 6 轮对话。ChatGPT 成员按 Codex 会话 ID 续聊。内容均受模型上下文长度限制，调用消耗对应账号的额度。
+
+数据
+每个本机账号的应用聊天、草稿、项目共识和 API 密钥加密存储在本机，不跨设备同步。Codex 另有每个成员独立的本地目录，包含登录状态和会话文件，不在应用加密库内。使用共享电脑请使用不同的系统用户。退出本机账号不会登出服务商，解除连接会清除该成员的应用关联；删除项目不会删除 Codex 自己的会话或云端记录。聊天内容会发送到选择的服务商，勿向不可信接口提交密钥和私密内容。
+运行时包含 Electron 45.8.1 和 OpenAI Codex CLI 0.178.0，许可见随包 LICENSE、LICENSES.chromium.html 和 codex 目录声明。

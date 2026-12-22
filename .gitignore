@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+*.zip
+*.dat
+*.tmp
+.DS_Store
+__pycache__/
+auth.json
+projects.json
+accounts.json
+spaces/
