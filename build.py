@@ -21,6 +21,7 @@ def binary(kind):
             if m.name.endswith('/bin/'+exe):return t.extractfile(m).read()
     raise ValueError('Missing Codex executable')
 files=['main.cjs','preload.cjs','index.html','ui.js','vault.cjs','core.cjs','attachments.cjs','en.json','package.json','icon.png']
+version=json.loads(Path('app/package.json').read_text(encoding='utf-8'))['version']
 def add_app(out,prefix):
     modules=Path('app/node_modules')
     if not modules.is_dir():raise SystemExit('Run npm ci --prefix app --omit=dev before building')
@@ -28,7 +29,7 @@ def add_app(out,prefix):
     for f in modules.rglob('*'):
         if f.is_file():out.write(f,prefix+'node_modules/'+f.relative_to(modules).as_posix())
 def windows():
-    with runtime('win32-x64') as z,zipfile.ZipFile(b/'Astra-Uni-0.3.0-Windows-x64.zip','w',zipfile.ZIP_DEFLATED) as out:
+    with runtime('win32-x64') as z,zipfile.ZipFile(b/f'Astra-Uni-{version}-Windows-x64.zip','w',zipfile.ZIP_DEFLATED) as out:
         for n in z.namelist():
             if not n.endswith('default_app.asar'):
                 out.writestr('Astra-Uni/'+('Astra-Uni.exe' if n=='electron.exe' else n),z.read(n))
@@ -38,7 +39,7 @@ def windows():
         for n in ['codex-LICENSE.txt','codex-NOTICE.txt']:out.write(n,'Astra-Uni/resources/codex/'+n)
 def mac(arch):
  kind='darwin-'+arch
- dest=Path('dist/Astra-Uni-0.3.0-Mac-'+arch+'.zip')
+ dest=Path(f'dist/Astra-Uni-{version}-Mac-{arch}.zip')
  res='Astra-Uni.app/Contents/Resources/'
  with runtime(kind) as z,zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as out:
     for f in z.infolist():
@@ -47,7 +48,7 @@ def mac(arch):
         dat=z.read(f)
         if name=='Electron.app/Contents/Info.plist':
             d=plistlib.loads(dat)
-            d.update(CFBundleDisplayName='Astra-Uni',CFBundleName='Astra-Uni',CFBundleIdentifier='local.astrauni.desktop',CFBundleShortVersionString='0.3.0',CFBundleVersion='1')
+            d.update(CFBundleDisplayName='Astra-Uni',CFBundleName='Astra-Uni',CFBundleIdentifier='local.astrauni.desktop',CFBundleShortVersionString=version,CFBundleVersion='1')
             dat=plistlib.dumps(d)
         if name=='Electron.app/Contents/Resources/electron.icns':dat=(Path('icon.icns')).read_bytes()
         f.filename=name.replace('Electron.app/','Astra-Uni.app/',1)
