@@ -1,0 +1,59 @@
+name: Desktop release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [win32-x64, darwin-arm64, darwin-x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Confirm release tag matches app version
+        run: python -c "import json,os; assert 'v'+json.load(open('app/package.json',encoding='utf-8'))['version']==os.environ['GITHUB_REF_NAME']"
+      - name: Install runtime dependencies
+        run: npm ci --prefix app --omit=dev
+      - name: Run smoke tests
+        run: node test.cjs
+      - name: Build platform package
+        run: python build.py ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "Astra-Uni $GITHUB_REF_NAME" \
+            --notes "Automated desktop packages. Windows is x64; macOS builds target Apple Silicon (arm64) and Intel (x64). macOS apps are unsigned and not notarized; use care." \
+            --prerelease

@@ -25,4 +25,6 @@ From the repository root, build with Python 3.11+ after installing the app depen
     python build.py darwin-arm64
     python build.py darwin-x64
 
-Builds download pinned Electron and Codex distributions, check hashes and write ZIPs under dist. Source builds use the stock Electron icon for Windows. Signing and publishing are separate steps. Upload ZIPs as release assets, never include user data or keys.
+Builds download pinned Electron and Codex distributions, check hashes, and write ZIPs under `dist`. Windows uses the stock Electron icon. macOS packages are unsigned and not notarized. Never include user data or keys in a release.
+
+To publish a version, push a `vX.Y.Z` tag matching `app/package.json`. GitHub Actions runs the smoke tests, builds Windows x64 and macOS arm64/x64 ZIPs, then publishes them as a prerelease. macOS packages remain unsigned and not notarized.
