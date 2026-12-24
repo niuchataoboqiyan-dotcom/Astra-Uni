@@ -35,7 +35,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
-          path: dist/*.zip
+          path: dist/Astra-Uni-*.zip
           if-no-files-found: error
           retention-days: 7
 
