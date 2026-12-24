@@ -2,7 +2,7 @@ const {lang,dictionary}=window.astra.locale
 const tr=text=>lang==='en'?(dictionary[text]??text):text
 const call=async(...args)=>{
  const result=await window.astra.call(...args)
- if(result?.error)result.error=tr(result.error).replace(/^API 返回 (\d+)，.*$/,lang==='en'?'API returned $1. Check the key, usage limits and model ID.':result.error)
+ if(result?.error)result.error=tr(result.error).replace(/^API 返回 (\d+)(?:，.*)?$/,lang==='en'?'API returned $1. Check provider/model compatibility and usage limits.':result.error)
  return result
 }
 function translateNote(value){
@@ -164,7 +164,7 @@ function edit(title,text,shared=false){
 }
 async function fetchLocal(route,options){
  const r=await call('request',{route,obj:options?.body?JSON.parse(options.body):{}})
- return {status:r.status,ok:r.status===200,json:async()=>r.data}
+ return {status:r.status,ok:r.status===200,error:r.error,json:async()=>r.data}
 }
 $('vendor').onchange=()=>{
  $('base').value=$('vendor').value;$('urlField').hidden=!!$('vendor').value
@@ -226,7 +226,7 @@ function render(data){
 if(count===data.length)return
 const end=!count||feed.scrollHeight-feed.scrollTop-feed.clientHeight<100
 for(let k=count;k<data.length;k++){
-const [i,b,r,t,author,face]=data[k]
+const [i,b,r,t,author,face,,attachments]=data[k]
 if(i<0){node('div',feed,translateNote(b),'note');continue}
 const row=node('div',feed,'','row'+(i==='owner'?' own':''));row.id='m'+k;row.style.setProperty('--c',colors[face??0])
 if(i==='owner')node('i',row,Array.from(author||profile.user)[0].toUpperCase(),'person');else avatar(node('i',row),i,face);const wrap=node('div',row,'','wrap'),label=node('label',wrap,author||names[i])
@@ -234,6 +234,7 @@ node('time',label,t?new Date(t*1000).toLocaleTimeString(lang,{hour:'2-digit',min
 const bubble=node('article',wrap)
 if(r!=null&&data[r]){const q=node('blockquote',bubble,(data[r][4]||names[data[r][0]])+'  ·  '+data[r][1]);q.onclick=()=>{const m=$('m'+r);m.scrollIntoView({behavior:'smooth',block:'center'});m.classList.add('flash');setTimeout(()=>m.classList.remove('flash'),1600)}}
 bubble.append(document.createTextNode(b))
+renderMessageAttachments(bubble,attachments)
 const saveNote=node('button',wrap,tr('＋ 加入项目共识'),'remember')
 saveNote.onclick=async()=>{
  const chosen=window.getSelection()
@@ -287,9 +288,11 @@ async function refresh(){
  $('state').textContent=last&&(last[0]>=0||last[1].endsWith('…'))?tr('讨论中'):tr('已连接')
  }catch{if(n===seq)$('state').textContent=tr('连接中断')}
 }
-async function post(action,id,text,count){
- const res=await fetchLocal('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,text,count,team:$('mode').value==='team',check:$('mode').value==='check'})})
- if(!res.ok)throw Error(res.status===412?tr('请先连接一位 AI'):res.status===423?tr('项目仍在处理任务或记录已更新，请稍后重试'):res.status===409?tr('已有同名项目'):tr('操作未确认，请检查连接或输入长度'))
+async function post(action,id,text,count,attachments){
+ const request={id,text,count,team:$('mode').value==='team',check:$('mode').value==='check'}
+ if(attachments)request.attachments=attachments
+ const res=await fetchLocal('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)})
+ if(!res.ok)throw Error(res.error|| (res.status===412?tr('请先连接一位 AI'):res.status===423?tr('项目仍在处理任务或记录已更新，请稍后重试'):res.status===409?tr('已有同名项目'):res.status===413?tr('附件过大：每个文件最多 10 MiB，单条消息最多 20 MiB'):tr('操作未确认，请检查连接或输入长度')))
  return (await res.json()).id
 }
 const menu=$('actions')
@@ -353,14 +356,61 @@ $('quick').onclick=e=>{
 }
 function finish(){rec=null;mic.classList.remove('on');mic.title=tr('中文听写');box.readOnly=false;$('send').disabled=false;box.focus()}
 mic.onclick=()=>{box.focus();err.textContent=window.astra.mac?tr('请按 macOS 的听写快捷键，默认可尝试连按两次 Fn。文字确认后再发送。'):tr('按 Win + H 开始 Windows 听写，确认文字后再发送。')}
+let pendingAttachments=[],readingFiles=false,sending=false
+function renderMessageAttachments(container,files){
+ if(!Array.isArray(files)||!files.length)return
+ const group=node('div',container,'','message-attachments')
+ for(const file of files){
+  if(file?.type==='image'&&['image/png','image/jpeg','image/webp'].includes(file.mime)&&typeof file.data==='string'){
+   const img=node('img',group);img.alt=file.name||tr('图片附件');img.loading='lazy';img.decoding='async';img.src='data:'+file.mime+';base64,'+file.data
+  }else if(file?.type==='document'&&typeof file.name==='string'){
+   const card=node('div',group,'','attachment-file');node('span',card,'▤ '+file.name);node('small',card,Math.max(1,Math.ceil((file.size||0)/1024))+' KB')
+  }
+ }
+}
+function renderPendingAttachments(){
+ const list=$('attachment-list');list.replaceChildren();list.hidden=!pendingAttachments.length
+ pendingAttachments.forEach((file,index)=>{
+  const chip=node('div',list,'','attachment-chip')
+  if(/^data:image\/(?:png|jpeg|webp);base64,/.test(file.data)){const img=node('img',chip);img.src=file.data;img.alt=''}
+  const name=node('span',chip,file.name)
+  name.title=file.name
+  const remove=node('button',chip,'×','attachment-remove');remove.type='button';remove.title=tr('移除附件');remove.setAttribute('aria-label',remove.title)
+  remove.onclick=()=>{pendingAttachments.splice(index,1);renderPendingAttachments()}
+ })
+}
+async function addFiles(source){
+ const files=Array.from(source||[])
+ if(!files.length)return
+ const size=files.reduce((sum,file)=>sum+file.size,0)+pendingAttachments.reduce((sum,file)=>sum+file.size,0)
+ if(files.length+pendingAttachments.length>5){err.textContent=tr('每条消息最多添加 5 个附件');return}
+ if(files.some(file=>file.size>10*1024*1024)||size>20*1024*1024){err.textContent=tr('附件过大：每个文件最多 10 MiB，单条消息最多 20 MiB');return}
+ readingFiles=true;$('attach').disabled=true;$('file-input').disabled=true;$('send').disabled=true
+ try{
+  const selected=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{
+   const reader=new FileReader()
+   reader.onerror=()=>reject(Error(tr('附件无法读取，请重新选择文件')))
+   reader.onload=()=>typeof reader.result==='string'?resolve({name:file.name,size:file.size,data:reader.result}):reject(Error(tr('附件无法读取，请重新选择文件')))
+   reader.readAsDataURL(file)
+  })))
+  pendingAttachments.push(...selected);renderPendingAttachments();err.textContent=''
+ }catch(error){err.textContent=error.message}
+ finally{readingFiles=false;$('attach').disabled=false;$('file-input').disabled=false;$('file-input').value='';$('send').disabled=false}
+}
+$('attach').onclick=()=>$('file-input').click()
+$('file-input').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';addFiles(files)}
+box.addEventListener('paste',e=>{
+ const files=Array.from(e.clipboardData?.items||[]).filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean)
+ if(files.length){e.preventDefault();addFiles(files)}
+})
 async function send(){
- const id=pid,q=box.value.trim();if(!q||rec||$('send').disabled)return;if(!profile.slots.some(Boolean))return settings()
+ const id=pid,q=box.value.trim(),files=pendingAttachments.slice();if((!q&&!files.length)||rec||readingFiles||sending||$('send').disabled)return;if(!profile.slots.some(Boolean))return settings()
  if(q.length>4000){err.textContent=tr('单条消息最多 4000 字，请分段发送');return}
- $('send').disabled=true;err.textContent=''
- try{await post('send',id,q);if(id===pid)$('mode').value='chat'
+ sending=true;$('send').disabled=true;$('attach').disabled=true;$('mic').disabled=true;box.readOnly=true;err.textContent=''
+ try{await post('send',id,q,undefined,files);pendingAttachments=[];renderPendingAttachments();if(id===pid)$('mode').value='chat'
  if((localStorage['draft:'+id]||'').trim()===q)localStorage.removeItem('draft:'+id)
  if(id===pid){if(box.value.trim()===q)box.value='';box.oninput();feed.scrollTop=feed.scrollHeight;await refresh()}
- }catch(e){alert(e.message)}finally{$('send').disabled=false;box.focus()}
+ }catch(e){err.textContent=e.message}finally{sending=false;$('send').disabled=false;$('attach').disabled=false;$('mic').disabled=false;box.readOnly=false;box.focus()}
 }
 $('send').onclick=send;box.onkeydown=e=>{
  if(e.isComposing||e.keyCode===229)return
