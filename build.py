@@ -48,7 +48,7 @@ def mac(arch):
         dat=z.read(f)
         if name=='Electron.app/Contents/Info.plist':
             d=plistlib.loads(dat)
-            d.update(CFBundleDisplayName='Astra-Uni',CFBundleName='Astra-Uni',CFBundleIdentifier='local.astrauni.desktop',CFBundleShortVersionString='0.3.0',CFBundleVersion='1')
+            d.update(CFBundleDisplayName='Astra-Uni',CFBundleName='Astra-Uni',CFBundleIdentifier='local.astrauni.desktop',CFBundleShortVersionString=version,CFBundleVersion='1')
             dat=plistlib.dumps(d)
         if name=='Electron.app/Contents/Resources/electron.icns':dat=(Path('icon.icns')).read_bytes()
         f.filename=name.replace('Electron.app/','Astra-Uni.app/',1)
