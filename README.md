@@ -10,11 +10,16 @@ Create a local profile and connect ChatGPT via the bundled Codex CLI or a truste
 
 ## Privacy and limits
 
-There is no hosted account, email recovery or cloud sync. AI requests send relevant messages and project decisions to your chosen provider. Team and review modes also share relevant content across providers. API keys and app data are encrypted locally. Codex stores sign-in and session files separately. Use separate OS accounts on shared machines. Deleting an app project does not delete Codex files or provider records. See [the bilingual guide](Guide.txt).
+There is no hosted account, email recovery or cloud sync. AI requests send relevant messages, project decisions, and attachments to your chosen provider. PDF and Office text is extracted on-device before being sent; images are sent as image inputs. Images for Codex are briefly staged in the OS temp directory and cleaned up after each request. Team and review modes also share relevant content across providers. API keys and app data are encrypted locally. Codex stores sign-in and session files separately. Use separate OS accounts on shared machines. Deleting an app project does not delete Codex files or provider records. See [the bilingual guide](Guide.txt).
 
 ## Build and test
 
-Use Node 24 to run the offline smoke test with **node test.cjs**. No credentials are required. From the repository root run one of the following commands with Python 3.11+.
+Use Node 24 to install the pinned document parser and run the offline smoke test. No credentials are required:
+
+    npm ci --prefix app --omit=dev
+    node test.cjs
+
+From the repository root, build with Python 3.11+ after installing the app dependencies:
 
     python build.py win32-x64
     python build.py darwin-arm64

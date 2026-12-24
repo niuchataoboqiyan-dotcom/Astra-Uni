@@ -8,5 +8,9 @@
   "private": true,
   "scripts": {
     "start": "electron ."
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "pdf2json": "4.1.1"
   }
 }

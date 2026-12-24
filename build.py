@@ -20,13 +20,19 @@ def binary(kind):
         for m in t:
             if m.name.endswith('/bin/'+exe):return t.extractfile(m).read()
     raise ValueError('Missing Codex executable')
-files=['main.cjs','preload.cjs','index.html','ui.js','vault.cjs','core.cjs','en.json','package.json','icon.png']
+files=['main.cjs','preload.cjs','index.html','ui.js','vault.cjs','core.cjs','attachments.cjs','en.json','package.json','icon.png']
+def add_app(out,prefix):
+    modules=Path('app/node_modules')
+    if not modules.is_dir():raise SystemExit('Run npm ci --prefix app --omit=dev before building')
+    for n in files:out.write('app/'+n,prefix+n)
+    for f in modules.rglob('*'):
+        if f.is_file():out.write(f,prefix+'node_modules/'+f.relative_to(modules).as_posix())
 def windows():
     with runtime('win32-x64') as z,zipfile.ZipFile(b/'Astra-Uni-0.3.0-Windows-x64.zip','w',zipfile.ZIP_DEFLATED) as out:
         for n in z.namelist():
             if not n.endswith('default_app.asar'):
                 out.writestr('Astra-Uni/'+('Astra-Uni.exe' if n=='electron.exe' else n),z.read(n))
-        for n in files:out.write('app/'+n,'Astra-Uni/resources/app/'+n)
+        add_app(out,'Astra-Uni/resources/app/')
         out.write('Guide.txt','Astra-Uni/Guide.txt')
         out.writestr('Astra-Uni/resources/codex/codex.exe',binary('win32-x64'))
         for n in ['codex-LICENSE.txt','codex-NOTICE.txt']:out.write(n,'Astra-Uni/resources/codex/'+n)
@@ -49,7 +55,7 @@ def mac(arch):
     info=zipfile.ZipInfo(res+'codex/codex');info.create_system=3;info.external_attr=0o100755<<16
     out.writestr(info,binary(kind),zipfile.ZIP_DEFLATED)
     for f in [Path('codex-LICENSE.txt'),Path('codex-NOTICE.txt')]:out.write(f,res+'codex/'+f.name)
-    for f in Path('dist/Astra-Uni-source/app').iterdir():out.write(f,res+'app/'+f.name)
+    add_app(out,res+'app/')
     out.write('Guide.txt','Guide.txt')
  with zipfile.ZipFile(dest) as z:
     assert not z.testzip()

@@ -9,11 +9,11 @@ Connect one or more members. Choose an avatar and name for each. ChatGPT uses th
 
 Projects
 Select a project, then switch between Chat and Project decisions. Save a message or selected excerpt as a decision after editing it. Decisions are sent with future requests in this project. Deleting a decision cannot retract copies already sent.
-Messages go to the first connected member by default. Use @ to choose a member or @everyone. With at least three members, Team up once assigns work and summarizes replies. Review last replies asks the members after the first to review one another’s replies in a ring. Direct mentions take priority. This is a text workspace. Dictation uses the system shortcut.
+Messages go to the first connected member by default. Use @ to choose a member or @everyone. With at least three members, Team up once assigns work and summarizes replies. Review last replies asks the members after the first to review one another’s replies in a ring. Direct mentions take priority. Use the paperclip button to attach PNG, JPEG, or WebP images, PDF, DOCX, XLSX, PPTX, or UTF-8 TXT, MD, CSV, and JSON files. Up to five files can be attached per message, 10 MiB each and 20 MiB total. PDF and Office text is extracted locally; scanned documents are not OCR-processed. Dictation uses the system shortcut.
 
 Privacy
 Astra-Uni stores accounts, projects, decisions, drafts and API keys on this computer. App records are encrypted with a key derived from your password. The bundled Codex CLI retains its own sign-in and session files outside the app vault. Use separate operating-system accounts on shared machines. Disconnecting a member does not erase historical chats. Deleting a project does not erase Codex sessions or records previously sent to providers.
-Online AI requests send relevant messages and project decisions to the provider you choose. Team and review modes also share task content or replies with participants. API members use up to six prior turns per project. Codex members resume their own sessions. Costs, data handling and limits depend on providers.
+Online AI requests send relevant messages, project decisions, and attachments to the provider you choose. PDF and Office text is extracted on-device before being sent; images are sent as image inputs. Images for Codex are briefly staged in the OS temp directory and cleaned up after each request. Team and review modes also share task content or replies with participants. API members use up to six prior turns per project. Codex members resume their own sessions. Costs, data handling and limits depend on providers.
 Electron 45.8.1 and OpenAI Codex CLI 0.178.0 are bundled. See LICENSE, LICENSES.chromium.html and the notices under codex.
 
 简体中文
@@ -29,10 +29,10 @@ macOS 13+：Apple 芯片选择 arm64，Intel 选择 x64。用访达解压，打�
 4. 已有 API Key 可选服务商，粘贴密钥，获取模型列表并选择支持聊天的模型，也能手填模型 ID。自定义服务需支持 HTTPS、Bearer、OpenAI Chat Completions 非流式格式。保存时会发一条短验证请求，调用可能计费。密钥只能从服务商获取。ChatGPT 订阅和 API 计费分开。
 
 项目
-左侧选择或创建项目，项目下有对话和项目共识。每个成员的会话按项目分开，普通消息给第一位已连接成员，输入 @ 或点昵称指定成员。@所有人 会分别发送给已连接成员。至少三位连接时可选择本次协作或互查。文字讨论为主，不会自动代为操作本机文件。系统听写通过输入框与系统快捷键使用。
+左侧选择或创建项目，项目下有对话和项目共识。每个成员的会话按项目分开，普通消息给第一位已连接成员，输入 @ 或点昵称指定成员。@所有人 会分别发送给已连接成员。至少三位连接时可选择本次协作或互查。可通过回形针发送 PNG、JPEG、WebP 图片，PDF、DOCX、XLSX、PPTX，或 UTF-8 编码的 TXT、MD、CSV、JSON 文件。每条消息最多 5 个附件，每个最多 10 MiB，合计最多 20 MiB。PDF 和 Office 文件仅在本机提取文字；不对扫描件进行 OCR。不会自动代为操作本机文件。系统听写通过输入框与系统快捷键使用。
 选择消息中的一段字或整条消息，点加入项目共识，编辑后保存。共识可增删改，总长 6000 字。每次与该项目成员对话时会附带当前共识。删除共识不能撤回已发送的消息。协作、互查时按模式传递相应任务和结果。成员名称是显示名，不代表不同的付费账户。
 API 成员每次附带自己在该项目最近 6 轮对话。ChatGPT 成员按 Codex 会话 ID 续聊。内容均受模型上下文长度限制，调用消耗对应账号的额度。
 
 数据
-每个本机账号的应用聊天、草稿、项目共识和 API 密钥加密存储在本机，不跨设备同步。Codex 另有每个成员独立的本地目录，包含登录状态和会话文件，不在应用加密库内。使用共享电脑请使用不同的系统用户。退出本机账号不会登出服务商，解除连接会清除该成员的应用关联；删除项目不会删除 Codex 自己的会话或云端记录。聊天内容会发送到选择的服务商，勿向不可信接口提交密钥和私密内容。
+每个本机账号的应用聊天、附件、草稿、项目共识和 API 密钥加密存储在本机，不跨设备同步。Codex 另有每个成员独立的本地目录，包含登录状态和会话文件，不在应用加密库内。使用共享电脑请使用不同的系统用户。退出本机账号不会登出服务商，解除连接会清除该成员的应用关联；删除项目不会删除 Codex 自己的会话或云端记录。发送消息时，相关附件会发往选择的 AI 服务商；PDF 和 Office 文件先在本机提取文字，图片作为图像输入发送。Codex 图片会在请求期间暂存到系统临时目录，任务结束后删除。勿向不可信接口提交密钥和私密内容。
 运行时包含 Electron 45.8.1 和 OpenAI Codex CLI 0.178.0，许可见随包 LICENSE、LICENSES.chromium.html 和 codex 目录声明。
