@@ -25,14 +25,16 @@ jobs:
         with:
           python-version: '3.12'
       - name: Confirm release tag matches app version
-        run: python -c "import json,os; assert 'v'+json.load(open('app/package.json',encoding='utf-8'))['version']==os.environ['GITHUB_REF_NAME']"
+        run: python -c "import json,os; tag=os.environ['GITHUB_REF_NAME']; version='v'+json.load(open('app/package.json',encoding='utf-8'))['version']; assert tag in (version,version+'-windows')"
       - name: Install runtime dependencies
         run: npm ci --prefix app --omit=dev
       - name: Run smoke tests
         run: node test.cjs
       - name: Build platform package
+        if: ${{ !endsWith(github.ref_name, '-windows') || matrix.platform == 'win32-x64' }}
         run: python build.py ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
+        if: ${{ !endsWith(github.ref_name, '-windows') || matrix.platform == 'win32-x64' }}
         with:
           name: ${{ matrix.platform }}
           path: dist/Astra-Uni-*.zip
@@ -49,11 +51,20 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Publish prerelease
+      - name: Publish stable Windows release
+        if: endsWith(github.ref_name, '-windows')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" \
+          gh release create "$GITHUB_REF_NAME" dist/*Windows-x64.zip --repo "$GITHUB_REPOSITORY" \
+            --title "Astra-Uni $GITHUB_REF_NAME" \
+            --notes "Stable Windows x64 desktop package."
+      - name: Publish cross-platform prerelease
+        if: ${{ !endsWith(github.ref_name, '-windows') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Astra-Uni-*.zip --repo "$GITHUB_REPOSITORY" \
             --title "Astra-Uni $GITHUB_REF_NAME" \
             --notes "Automated desktop packages. Windows is x64; macOS builds target Apple Silicon (arm64) and Intel (x64). macOS apps are unsigned and not notarized; use care." \
             --prerelease
