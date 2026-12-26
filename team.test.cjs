@@ -1,0 +1,87 @@
+const assert=require('node:assert/strict')
+const fs=require('fs'),os=require('os'),path=require('path')
+const {createStore}=require('./app/core.cjs')
+const vault=require('./app/vault.cjs')
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'astra-team-'))
+const wait=()=>new Promise(resolve=>setImmediate(resolve))
+async function test(){
+ const v=vault.open(root,'Demo','test-pass-08',true)
+ v.data.slots=[{name:'Alpha',uuid:'a',type:'api',key:'private-value',base:'https://example.com',model:'m'}, {name:'Beta',uuid:'b',type:'chatgpt'}]
+ v.save();v.lock()
+ const db=vault.open(root,'Demo','test-pass-08',false)
+ let respond=()=> 'OK'
+ const calls=[]
+ const store=createStore(db,{chat:async(s,m,signal)=>{calls.push([s.name,JSON.stringify(m),s.key]);return respond(s,m,signal)},invoke:async(d,c,id,q)=>{calls.push(['Beta',q]);return {sid:'test',answer:'OK'}}})
+ const p=db.data.projects.main
+ const send=(text,x={})=>store.request('/send',{text,id:'main',...x})
+ const state=async()=> (await store.request('/projects/main')).data.live
+ const run=async(...args)=>{assert.equal((await send(...args)).status,200);await store.queues.get('main')}
+ const control=(action,token)=>store.request('/control',{id:'main',action,token})
+ const policy=async x=>assert.equal((await store.request('/policy',{id:'main',policy:{members:['a','b'],discover:true,mention:'ask',delegate:'ask',limit:2,...x}})).status,200)
+ assert(!JSON.stringify(store.describe()).includes('private-value'))
+ const agent={i:2,accountId:'a',name:'Gamma',bio:'research',instructions:'concise',avatar:1,model:'m2'}
+ store.lib.edit(agent)
+ assert.equal(store.lib.accounts.length,2)
+ assert.throws(()=>store.lib.edit({...agent,name:'Alpha'}))
+ const g=store.slots[2].uuid
+ await policy({members:['a',g],bios:true})
+ await run('@Alpha private1')
+ await run('@Gamma public1')
+ assert(!calls[1][1].includes('private1'))
+ assert(calls[0][1].includes('research'))
+ assert(!calls[0][1].includes('concise'))
+ assert(calls[1][1].includes('concise'))
+ assert.equal(calls[1][2],'private-value')
+ assert.equal((await send('@Beta excluded')).status,403)
+ await run('group',{group:true})
+ assert.deepEqual(calls.slice(-2).map(c=>c[0]),['Alpha','Gamma'])
+ await policy({members:['b',g],discover:false})
+ await run('default')
+ assert.equal(calls.at(-1)[0],'Beta')
+ assert(!calls.at(-1)[1].includes('Gamma'))
+ assert.equal((await send('group',{group:true})).status,403)
+ await policy({})
+ respond=()=> '@Beta hello'
+ await send('ask')
+ await wait()
+ let token=(await state()).pending[0].token
+ await control('pause');await control('accept',token);await wait()
+ assert.equal(calls.at(-1)[0],'Alpha')
+ await control('resume');await store.queues.get('main')
+ assert.equal(calls.at(-1)[0],'Beta')
+ await send('ask');await wait()
+ await control('reject',(await state()).pending[0].token);await store.queues.get('main')
+ assert.equal(calls.at(-1)[0],'Alpha')
+ await send('ask');await wait();await control('stop');await store.queues.get('main')
+ assert(!store.queues.size)
+ respond=()=>'/assign @Beta test'
+ await policy({mention:'allow',delegate:'deny'})
+ await run('try')
+ assert.equal(calls.at(-1)[0],'Alpha')
+ await policy({members:['a',g],mention:'allow',limit:2})
+ respond=s=>s.name==='Alpha'?'@Gamma question':'@Alpha reply'
+ const before=calls.length
+ await run('loop')
+ assert.equal(calls.length-before,3)
+ respond=()=> 'done [[later:5]]'
+ await run('group',{group:true})
+ assert.equal(p.followups.length,2)
+ await control('stop');assert.equal(p.followups.length,0)
+ respond=(s,m,signal)=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('abort'))))
+ await send('stop');await wait();await control('stop');await store.queues.get('main')
+ assert.equal(p.messages.at(-1)[1],'协作已终止')
+ store.lib.edit({...agent,accountId:'b',model:''})
+ assert.equal(p.sessions[2],undefined)
+ assert.equal(store.folder(2),store.folder(1))
+ store.lib.remove(1)
+ db.save();db.lock()
+ const again=vault.open(root,'Demo','test-pass-08',false)
+ const s=createStore(again)
+ assert.equal(s.slots[2].accountId,'b')
+ assert.equal(s.slots[0].key,'private-value')
+ assert(!JSON.stringify(again.data.slots).includes('private-value'))
+ again.lock()
+ console.log('PASS · migration, shared accounts, privacy, routing, approvals, limits, scheduling, cancellation')
+}
+const timeout=setTimeout(()=>{throw Error('Unsettled test')},12000)
+test().finally(()=>{clearTimeout(timeout);fs.rmSync(root,{recursive:true,force:true})})

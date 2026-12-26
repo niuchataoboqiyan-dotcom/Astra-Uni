@@ -10,3 +10,11 @@ auth.json
 projects.json
 accounts.json
 spaces/
+
+*.pre08
+*.key
+*.log
+*.pem
+local-desktop/
+.codex/
+*.sqlite*

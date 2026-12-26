@@ -30,6 +30,10 @@ jobs:
         run: npm ci --prefix app --omit=dev
       - name: Run smoke tests
         run: node test.cjs
+      - run: node team.test.cjs
+      - run: npm ci --prefix tests --ignore-scripts
+      - run: node tests/view.cjs
+      - run: node tests/view.cjs en
       - name: Build platform package
         if: ${{ !endsWith(github.ref_name, '-windows') || matrix.platform == 'win32-x64' }}
         run: python build.py ${{ matrix.platform }}

@@ -20,7 +20,7 @@ def binary(kind):
         for m in t:
             if m.name.endswith('/bin/'+exe):return t.extractfile(m).read()
     raise ValueError('Missing Codex executable')
-files=['main.cjs','preload.cjs','index.html','ui.js','vault.cjs','core.cjs','attachments.cjs','en.json','package.json','icon.png']
+files=['device.cjs','team.cjs','studio.js','main.cjs','preload.cjs','index.html','ui.js','vault.cjs','core.cjs','attachments.cjs','en.json','package.json','icon.png']
 version=json.loads(Path('app/package.json').read_text(encoding='utf-8'))['version']
 def add_app(out,prefix):
     modules=Path('app/node_modules')
@@ -34,7 +34,7 @@ def windows():
             if not n.endswith('default_app.asar'):
                 out.writestr('Astra-Uni/'+('Astra-Uni.exe' if n=='electron.exe' else n),z.read(n))
         add_app(out,'Astra-Uni/resources/app/')
-        out.write('Guide.txt','Astra-Uni/Guide.txt')
+        for doc in ['Guide.txt','LICENSE','THIRD_PARTY.md','README.md','README.zh-CN.md']:out.write(doc,'Astra-Uni/docs/'+doc if doc!='Guide.txt' else 'Astra-Uni/Guide.txt')
         out.writestr('Astra-Uni/resources/codex/codex.exe',binary('win32-x64'))
         for n in ['codex-LICENSE.txt','codex-NOTICE.txt']:out.write(n,'Astra-Uni/resources/codex/'+n)
 def mac(arch):
@@ -57,7 +57,7 @@ def mac(arch):
     out.writestr(info,binary(kind),zipfile.ZIP_DEFLATED)
     for f in [Path('codex-LICENSE.txt'),Path('codex-NOTICE.txt')]:out.write(f,res+'codex/'+f.name)
     add_app(out,res+'app/')
-    out.write('Guide.txt','Guide.txt')
+    for doc in ['Guide.txt','LICENSE','THIRD_PARTY.md']:out.write(doc,doc)
  with zipfile.ZipFile(dest) as z:
     assert not z.testzip()
     assert z.getinfo(res+'codex/codex').external_attr>>16 & stat.S_IXUSR

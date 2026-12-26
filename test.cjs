@@ -1,4 +1,4 @@
-﻿const path=require('path'),fs=require('fs'),assert=require('assert'),os=require('os')
+const path=require('path'),fs=require('fs'),assert=require('assert'),os=require('os')
 const {createStore}=require('./app/core.cjs'),vault=require('./app/vault.cjs'),{normalizeAttachments}=require('./app/attachments.cjs')
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'astra-test-')),a=vault.open(base,'Demo','demoTest79',true)
 const calls=[]
@@ -35,6 +35,7 @@ a.data.slots=[{name:'A',uuid:'1',type:'chatgpt'},{name:'B',uuid:'2',type:'api',k
 delete a.data.memberFormat
 a.data.projects.main.messages.push([3,'legacy owner',null,1,'Demo'],[-1,'ok',null,1,null])
 const st=createStore(a,api)
+a.data.projects.main.policy={delegate:'allow',mention:'allow'}
 async function run(text,props={},id='main'){
  const r=await st.request('/send',{id,text,...props})
  assert.equal(r.status,200);await st.queues.get(id)
@@ -120,4 +121,3 @@ async function run(text,props={},id='main'){
  fs.rmSync(base,{recursive:true,force:true})
  console.log('PASS')
 })()
-

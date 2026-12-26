@@ -1,7 +1,7 @@
 {
   "name": "astra-uni",
   "productName": "Astra-Uni",
-  "version": "0.6.0",
+  "version": "0.8.0",
   "description": "Local desktop workspace for independent AI conversations and shared project decisions",
   "main": "main.cjs",
   "author": "Astra-Uni",

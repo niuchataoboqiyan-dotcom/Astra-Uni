@@ -30,6 +30,9 @@ for(const el of document.querySelectorAll('.locale')){
  }
 }
 const $=id=>document.getElementById(id)
+$('device').hidden=!window.astra.windows
+$('device').textContent=lang==='en'?'Open Windows workspace':'打开本机工作区'
+$('device').onclick=async()=>{const r=await call('device');if(r.error){$('authErr').textContent=r.error;return}location.reload()}
 let creating=true,setupIndex=0,profile,provider='chatgpt',locked=false
 function toggleAuth(){
  $('welcome').textContent=creating?tr('创建本机账号'):tr('欢迎回来')
@@ -80,16 +83,19 @@ faces.forEach((n,j)=>{
 })
 function roster(){
  $('roster').replaceChildren()
- let first=true
+ $('reuse').hidden=!profile.accounts.length
+ $('reuse').onclick=()=>Studio.agent()
+
  profile.slots.forEach((s,index)=>{
  if(!s)return
  const line=nodeTop('div',$('roster'));paint(line,s.avatar)
  const name=nodeTop('span',line,s.name)
- nodeTop('small',name,(s.type==='api'?s.model:'ChatGPT')+(first?' · '+tr('主 Agent'):''))
- first=false
- const btn=nodeTop('button',line,tr('解除连接'))
+ nodeTop('small',name,(s.type==='api'?s.model:'ChatGPT'))
+ const edit=nodeTop('button',line,tr('编辑'))
+ edit.onclick=()=>Studio.agent(index)
+ const btn=nodeTop('button',line,tr('移除'))
  btn.onclick=async()=>{
- if(locked||!confirm(tr('解除 ')+s.name+tr(' 的连接？聊天记录会保留，重新关联时将开启新会话。')))return
+ if(locked||!confirm(tr('移除')+' '+s.name+'? '+tr('保留账号和聊天记录')))return
  locked=true;const r=await call('unlink',{i:index});locked=false
  if(r.error){$('linkErr').textContent=r.error;return}
  profile=r;updateTeam();settings()
@@ -245,7 +251,7 @@ saveNote.onclick=async()=>{
 }
 count=data.length;if(end)feed.scrollTop=feed.scrollHeight
 }
-let pid=info.pid||'main',seq=0,rec=null,signature=''
+let currentPolicy=null,policyKey='',pid=info.pid||'main',seq=0,rec=null,signature=''
 const mobile=()=>innerWidth<=720,err=$('err'),mic=$('mic')
 document.body.classList.toggle('hide',mobile())
 $('toggle').onclick=()=>document.body.classList.toggle('hide')
@@ -253,7 +259,8 @@ document.querySelector('main').addEventListener('click',e=>{if(mobile()&&e.targe
 function resize(){box.style.height='auto';box.style.height=box.scrollHeight+'px'}
 box.oninput=()=>{call('request',{route:'/draft',obj:{id:pid,text:box.value}});localStorage['draft:'+pid]=box.value;resize();suggest()}
 function select(id){
- activeProject=id
+ if(id!==pid){pendingAttachments=[];renderPendingAttachments()}
+ activeProject=id;policyKey='';$('pulse').hidden=true
  needsNotes=true;view(false);notes=[];$('entries').replaceChildren();$('shared').textContent=tr("项目共识");
  $('mode').value='chat'
  closeList()
@@ -269,6 +276,8 @@ async function refresh(){
  const res=await fetchLocal('/projects/'+encodeURIComponent(pid));if(!res.ok)throw Error()
  const d=await res.json();if(n!==seq)return
  if(d.id!==pid)return select(d.id)
+ if(policyKey!==JSON.stringify(d.policy)){currentPolicy=d.policy;policyKey=JSON.stringify(d.policy);updateTeam()}
+ Studio.pulse(d)
 
  if(needsDraft){if(!box.value)box.value=d.draft||'';needsDraft=false;resize()}
  const key=JSON.stringify(d.projects)
@@ -280,16 +289,23 @@ async function refresh(){
  const more=node('button',row,'⋯','more')
  more.title=name+tr(' 的项目操作')
  more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();action={id,name,len};menu.hidden=false;menu.style.left=Math.max(5,r.right-144)+'px';menu.style.top=(r.bottom+110<innerHeight?r.bottom:r.top-105)+'px'}
- btn.title=name;btn.onclick=()=>select(id)
+ btn.dataset.project=id;btn.title=name;btn.onclick=()=>select(id)
  if(id===pid){$('title').textContent=document.title=name;$('scope').textContent='✦　'+name;localStorage['seen:'+id]=len}
  }}
  if(needsNotes||JSON.stringify(notes)!==JSON.stringify(d.notes)){renderNotes(d.notes);needsNotes=false}
- render(d.messages);const last=d.messages.at(-1)
- $('state').textContent=last&&(last[0]>=0||last[1].endsWith('…'))?tr('讨论中'):tr('已连接')
+ render(d.messages)
+ $('state').textContent=d.live?(d.live.pending.length?tr('待确认'):d.live.paused?tr('已暂停'):tr('讨论中')):tr('已连接')
+ const projectButton=$('projects').querySelector('.project.active>button')
+ if(projectButton)projectButton.title=d.live?$('state').textContent:$('title').textContent
+ for(const row of $('projects').children){
+ const btn=row.firstElementChild
+ const flag=d.activity?.[btn.dataset.project]
+ btn.dataset.activity=flag?tr(flag):''
+ }
  }catch{if(n===seq)$('state').textContent=tr('连接中断')}
 }
 async function post(action,id,text,count,attachments){
- const request={id,text,count,team:$('mode').value==='team',check:$('mode').value==='check'}
+ const request={group:$('mode').value==='group',id,text,count,team:$('mode').value==='team',check:$('mode').value==='check'}
  if(attachments)request.attachments=attachments
  const res=await fetchLocal('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)})
  if(!res.ok)throw Error(res.error|| (res.status===412?tr('请先连接一位 AI'):res.status===423?tr('项目仍在处理任务或记录已更新，请稍后重试'):res.status===409?tr('已有同名项目'):res.status===413?tr('附件过大：每个文件最多 10 MiB，单条消息最多 20 MiB'):tr('操作未确认，请检查连接或输入长度')))
@@ -316,6 +332,7 @@ for(const a of ['create','rename','remove'])$(a).onclick=async()=>{
  const text=await edit(a==='create'?tr('新项目名称'):tr('修改项目名称'),name)
  if(!text||text===name)return
  if(text.length>50)return alert(tr('项目名称最多 50 个字'))
+ if(a==='create'&&profile.slots.some(Boolean))return Studio.project(text,select)
  const result=await post(a,id,text)
  if(a==='create')select(result);else refresh()
  }catch(e){alert(e.message)}
@@ -380,7 +397,7 @@ function renderPendingAttachments(){
  })
 }
 async function addFiles(source){
- const files=Array.from(source||[])
+ const projectAtPick=pid,files=Array.from(source||[])
  if(!files.length)return
  const size=files.reduce((sum,file)=>sum+file.size,0)+pendingAttachments.reduce((sum,file)=>sum+file.size,0)
  if(files.length+pendingAttachments.length>5){err.textContent=tr('每条消息最多添加 5 个附件');return}
@@ -393,6 +410,7 @@ async function addFiles(source){
    reader.onload=()=>typeof reader.result==='string'?resolve({name:file.name,size:file.size,data:reader.result}):reject(Error(tr('附件无法读取，请重新选择文件')))
    reader.readAsDataURL(file)
   })))
+  if(pid!==projectAtPick)return
   pendingAttachments.push(...selected);renderPendingAttachments();err.textContent=''
  }catch(error){err.textContent=error.message}
  finally{readingFiles=false;$('attach').disabled=false;$('file-input').disabled=false;$('file-input').value='';$('send').disabled=false}
@@ -404,10 +422,10 @@ box.addEventListener('paste',e=>{
  if(files.length){e.preventDefault();addFiles(files)}
 })
 async function send(){
- const id=pid,q=box.value.trim(),files=pendingAttachments.slice();if((!q&&!files.length)||rec||readingFiles||sending||$('send').disabled)return;if(!profile.slots.some(Boolean))return settings()
+ const id=pid,q=box.value.trim(),files=pendingAttachments.slice();if((!q&&!files.length)||rec||readingFiles||sending||$('send').disabled)return;if(!profile.slots.some(Boolean))return Studio.project()
  if(q.length>4000){err.textContent=tr('单条消息最多 4000 字，请分段发送');return}
  sending=true;$('send').disabled=true;$('attach').disabled=true;$('mic').disabled=true;box.readOnly=true;err.textContent=''
- try{await post('send',id,q,undefined,files);pendingAttachments=[];renderPendingAttachments();if(id===pid)$('mode').value='chat'
+ try{await post('send',id,q,undefined,files);pendingAttachments=[];renderPendingAttachments();if(id===pid&&$('mode').value!=='group')$('mode').value='chat'
  if((localStorage['draft:'+id]||'').trim()===q)localStorage.removeItem('draft:'+id)
  if(id===pid){if(box.value.trim()===q)box.value='';box.oninput();feed.scrollTop=feed.scrollHeight;await refresh()}
  }catch(e){err.textContent=e.message}finally{sending=false;$('send').disabled=false;$('attach').disabled=false;$('mic').disabled=false;box.readOnly=false;box.focus()}
@@ -452,27 +470,30 @@ async function syncQuota(force=false){
 $('reload').onclick=()=>syncQuota(true)
 updateTeam=()=>{
  names.splice(0,names.length,...profile.names)
- const linked=names.filter((_,i)=>profile.slots[i])
+ const included=i=>profile.slots[i]&&(!currentPolicy?.members||currentPolicy.members.includes(profile.slots[i].uuid))
+ const linked=names.filter((_,i)=>included(i))
  members.splice(0,members.length,...linked,tr('所有人'))
  $('quick').replaceChildren()
- profile.slots.forEach((slot,i)=>{if(slot)avatar(node('button',$('quick'),'@'+slot.name),i)})
+ profile.slots.forEach((slot,i)=>{if(included(i))avatar(node('button',$('quick'),'@'+slot.name),i)})
  if(linked.length>1)node('button',$('quick'),'@'+tr('所有人'))
  const summary=$('title').nextElementSibling
  summary.textContent=linked.map((n,i)=>i?n:n+' · '+tr('主 Agent')).join('　·　');summary.title=summary.textContent
- $('prefs').textContent=linked.length?tr('管理成员')+' · '+linked.length:tr('＋　连接 AI')
+ $('prefs').textContent=profile.slots.some(Boolean)?tr('管理成员')+' · '+profile.slots.filter(Boolean).length:tr('＋　连接 AI')
  iceTrail(profile.trail);$('userName').textContent=profile.user;$('initial').textContent=Array.from(profile.user)[0]||'•';$('accountBtn').title=profile.user
+ for(const opt of $('mode').options)opt.disabled=opt.value!=='chat'&&(!currentPolicy?.discover||(opt.value==='team'&&(linked.length<3||currentPolicy.delegate==='deny')))
  $('modes').hidden=!linked.length;$('mode').value='chat'
  box.placeholder=linked.length?tr('发给 ')+linked[0]+tr('，或 @ 指定成员…'):tr('先在左侧连接你的 AI…')
- $('quota').hidden=linked.length===0
+ $('quota').hidden=!profile.slots.some(Boolean)
  syncQuota()
 }
+Studio.init({get:()=>({id:pid,policy:currentPolicy,profile}),refresh,changed:r=>{profile=r;updateTeam();roster();refresh()}})
 updateTeam();setInterval(()=>syncQuota(),120000)
-select(pid);setInterval(refresh,1500)
+select(pid);setInterval(refresh,1000)
 }
 
 call('resumeUI').then(r=>{
  if(r?.names){profile=r;$('gate').hidden=true;document.body.classList.remove('locked');boot(r)}
- else {creating=true;toggleAuth()}
+ else {creating=false;toggleAuth()}
 })
 
 ﻿function accountOpen(open){
@@ -485,17 +506,7 @@ document.addEventListener('focusin',e=>{if(!$('account').contains(e.target))acco
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('accountPanel').hidden){accountOpen(false);$('accountBtn').focus()}
 })
-const guide=lang==='en'?[
- 'Chat · The first connected agent is primary and answers by default.',
- 'Team · 3+ agents. The primary assigns work, others respond and the primary summarizes.',
- 'Peer review · Each still-connected author from the last round checks all other authors’ latest replies once. At least two authors. Separate reviews, no summary.',
- '@ mentions override the mode. Each send resets to Chat.'
-]:[
- '日常对话 · 首位绑定且仍连接的成员是主 Agent，默认由它回答。',
- '本次协作 · 至少 3 人。主 Agent 分工，其他成员分别回答，主 Agent 汇总。',
- '全员互查 · 上轮至少 2 位回复者仍连接。每人只检查一次其他人的末次回答，包括参与的主 Agent。分别给出纠错、遗漏及建议，不另汇总。',
- '@ 指定成员优先直达。发送后恢复日常对话。'
-]
+const guide=lang==='en'?['Chat · The first selected agent replies unless you @ others.','Group · Everyone selected gets this message and files.','Team · Three or more agents plan, work and summarize.','Review · Compare the last replies. Project rules apply.']:['日常对话 · 默认由首位项目成员回复，可 @ 指定成员。','自由群聊 · 所有入选成员都会收到本轮消息和附件。','本次协作 · 至少三人，首位分工并汇总。','全员互查 · 互查上一轮回复。以上受项目权限约束。']
 for(const line of guide){const p=document.createElement('div');p.textContent=line;$('rules').append(p)}
 
 const iceTrail=(()=>{

@@ -1,30 +1,52 @@
-# Astra-Uni
+# Astra-Uni 0.8 · Desktop preview
 
-A local desktop workspace for conversations with a flexible team of AI members. English by default, with Simplified Chinese available on the sign-in screen and sidebar.
+[简体中文](README.zh-CN.md) · [Roadmap](ROADMAP.md) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-## Get started
+One person can connect several accounts, create multiple agents per account and choose a different team for every project. Agents keep separate sessions. Agents using the same connection share its quota.
 
-Extract the full archive and open Astra-Uni. The preview targets Windows x64 and macOS 13+ (Apple silicon and Intel). The builds are unsigned. Mac builds have not been tested on a physical Mac or notarized. Do not disable system protections.
+## Try it
 
-Create a local profile and connect ChatGPT via the bundled Codex CLI or a trusted OpenAI Chat Completions compatible API. Connection tests may incur charges. The first member receives ordinary messages. Use @ to direct a task or @everyone for separate answers. Each project has its own chat and editable decisions. Team mode shares assignments and replies for a summary. Review mode compares recent answers in a ring among members other than the lead.
+1. Check [Releases](https://github.com/niuchataoboqiyan-dotcom/Astra-Uni/releases) for the version and platform you want. Extract the complete archive. On Windows x64 open Astra-Uni.exe. Packages are unsigned. macOS packages are experimental and not notarized. Keep system protections enabled.
+2. Create a local profile or open the Windows workspace. Use the language switch for Simplified Chinese. There is no password reset or cloud sync.
+3. Connect ChatGPT through the bundled Codex CLI or enter a trusted HTTPS Chat Completions endpoint, model ID and key. Connecting an API sends a test request that may cost money. Use the account menu to create another agent on the same account.
+4. Open **Agents & rules** in a project. Choose participants, check the preset and save. Start with Ask first. The first selected agent in roster order answers unaddressed messages.
 
-## Privacy and limits
+| Preset | Directory | Agent contact & delegation | Share recent text |
+| --- | --- | --- | --- |
+| Independent | Hidden | Blocked | Off |
+| Ask first | Names | Approve each | Off |
+| Autonomous | Names, bios, status | Allowed | Off |
 
-There is no hosted account, email recovery or cloud sync. AI requests send relevant messages, project decisions, and attachments to your chosen provider. PDF and Office text is extracted on-device before being sent; images are sent as image inputs. Images for Codex are briefly staged in the OS temp directory and cleaned up after each request. Team and review modes also share relevant content across providers. API keys and app data are encrypted locally. Codex stores sign-in and session files separately. Use separate OS accounts on shared machines. Deleting an app project does not delete Codex files or provider records. See [the bilingual guide](Guide.txt).
+### Example
 
-## Build and test
+Create two agents named Writer and Reviewer. Ask Writer to propose one headline and contact Reviewer by writing @Reviewer. When the request appears, check the recipient and approve once or reject it. A plain name does not trigger contact. The model decides what to write.
 
-Use Node 24 to install the pinned document parser and run the offline smoke test. No credentials are required:
+- Chat supports owner mentions, @everyone and automatic handoffs. A reply containing /assign @Name requests task delegation. Ordinary mentions use contact permission. This is a routing convention, not a semantic classifier.
+- Group invites every selected member once. Contact permissions govern additional calls, not members already invited. Group follow-ups can run while the app is open. Stop cancels pending follow-ups for the project.
+- Team needs three agents. The first proposes a plan and summarizes replies. Review shares the previous round’s replies with participating reviewers. Hidden directory disables these modes.
+- Pause holds future calls. Stop requests cancellation, but cannot retract a sent request or guarantee billing stops. Extra handoffs can be capped from 1 to 20, with at most two additional turns per participant.
+- Attach up to five files, 10 MiB each, 20 MiB total. PNG, JPEG, WebP, text, PDF and modern Office files are supported. Documents use local text extraction without OCR. Image support depends on the model.
 
-    npm ci --prefix app --omit=dev
-    node test.cjs
+### Data and upgrades
 
-From the repository root, build with Python 3.11+ after installing the app dependencies:
+The local vault stores chats, profiles and API credentials. Codex manages separate login files and may retain session logs. Your provider receives prompts, shared decisions and applicable files. Recipients of a handoff see current-round context and attachments. When enabled, history sharing includes up to eight recent messages, including targeted text. Prior provider sessions may retain previously sent material. See [Security](SECURITY.md).
 
-    python build.py win32-x64
-    python build.py darwin-arm64
-    python build.py darwin-x64
+Back up the entire user-data directory with the app closed. Opening an older vault creates space.dat.pre08 next to it before migration. Keep your original Windows identity and device key. Old projects without a fixed roster use all connected agents until you save a selection. Saving project rules starts fresh model sessions and cancels scheduled follow-ups. Editing one agent resets its sessions across projects. Chat logs remain. Removing an agent keeps the account available until separately disconnected.
 
-Builds download pinned Electron and Codex distributions, check hashes, and write ZIPs under `dist`. Windows uses the stock Electron icon. macOS packages are unsigned and not notarized. Never include user data or keys in a release.
+### Build
 
-To publish a version, push a `vX.Y.Z` tag matching `app/package.json`. GitHub Actions runs the smoke tests, builds Windows x64 and macOS arm64/x64 ZIPs, then publishes them as a prerelease. macOS packages remain unsigned and not notarized.
+Use Node.js 24 and Python 3.12 from the repository root.
+
+```sh
+npm ci --prefix app --omit=dev --ignore-scripts
+npm ci --prefix tests --ignore-scripts
+node test.cjs
+node team.test.cjs
+node tests/view.cjs
+node tests/view.cjs en
+python build.py win32-x64
+```
+
+The builder downloads pinned Electron and Codex archives and checks hashes.json. Other targets are darwin-arm64 and darwin-x64. Extract the generated archive in dist. See [example settings](examples/team.json). This example is a reference for manual setup.
+
+Apache-2.0 for project code. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY.md).

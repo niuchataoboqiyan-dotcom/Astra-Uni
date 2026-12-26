@@ -1,0 +1,7 @@
+{
+  "agents": [
+    {"name":"Writer","bio":"Draft concise headlines","instructions":"Offer one candidate."},
+    {"name":"Reviewer","bio":"Review claims","instructions":"Identify missing evidence."}
+  ],
+  "project":{"members":["Writer","Reviewer"],"discover":true,"bios":false,"history":false,"status":false,"mention":"ask","delegate":"ask","limit":6}
+}

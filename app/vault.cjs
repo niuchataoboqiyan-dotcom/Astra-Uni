@@ -16,6 +16,7 @@ function open(base,user,pass,create){
  const decipher=crypto.createDecipheriv('aes-256-gcm',key,raw.subarray(16,28));decipher.setAuthTag(raw.subarray(28,44))
  data=JSON.parse(Buffer.concat([decipher.update(raw.subarray(44)),decipher.final()]).toString())
  }catch{key.fill(0);throw Error('用户名或密码错误，或数据已损坏')}
+ if(!create&&!data.accounts&&!fs.existsSync(db+'.pre08'))fs.copyFileSync(db,db+'.pre08',fs.constants.COPYFILE_EXCL)
  function save(){
  const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv)
  const body=Buffer.concat([cipher.update(JSON.stringify(data)),cipher.final()])

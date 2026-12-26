@@ -11,16 +11,25 @@ ipcMain.on('locale',e=>{e.returnValue={lang,dictionary}})
 const page=path.join(__dirname,'index.html')
 let win,space,store,linking=false,logging=null
 function lock(){space?.lock();space=store=null}
-function change(i,slot){
- const size=store.slots.length,before=store.slots[i];store.slots[i]=slot
- try{space.save()}catch(e){store.slots[i]=before;store.slots.length=size;throw e}
- store.reset()
+const personalRoot=path.join(app.getPath('userData'),'local-desktop')
+const device=require('./device.cjs')
+const disabled=path.join(personalRoot,'signed-out')
+let personal=false
+function useDevice(){
+ const v=device.open(personalRoot)
+ const s=core.createStore(v)
+ space=v;store=s;personal=true
 }
 const fail=msg=>({error:msg})
 async function handle(method,param={}){
+ if(method==='device'&&!store&&process.platform==='win32'){
+ useDevice()
+ if(fs.existsSync(disabled))fs.unlinkSync(disabled)
+ return {...store.describe(),pid:space.data.active}
+ }
  if(method==='resumeUI')return store?{...store.describe(),pid:space.data.active}:null
  if(method==='language'){
- if(linking||store?.queues.size)return fail('请等待任务或登录完成')
+ if(linking||store?.queues.size||store?.preparing.size)return fail('请等待任务或登录完成')
  lang=param.lang==='zh-CN'?'zh-CN':'en'
  fs.writeFileSync(localeFile,lang)
  if(space){space.data.active=param.id;space.save()}
@@ -28,15 +37,18 @@ async function handle(method,param={}){
  }
  if(method==='auth'){
  if(space)return fail('请先退出当前账号')
- try{space=vault.open(base,param.user,param.pass,param.create===true);store=core.createStore(space);return {...store.describe(),pid:space.data.active}}
+ try{space=vault.open(base,param.user,param.pass,param.create===true);store=core.createStore(space);setImmediate(()=>{try{store.tick()}catch{}});return {...store.describe(),pid:space.data.active}}
  catch(e){lock();return fail(e.message.startsWith('用户')?e.message:'本机存储不可用，未覆盖记录。')}
  }
  if(!store)return fail('请登录')
  if(method==='request'){
- if(linking&&param.route==='/send')return {status:423}
+ if(personal&&param.route.startsWith('/projects/')&&Object.hasOwn(space.data.projects,param.route.slice(10))&&space.data.active!==param.route.slice(10)){
+ space.data.active=param.route.slice(10);space.save()
+ }
+ if(linking&&['/send','/policy'].includes(param.route))return {status:423}
  return store.request(param.route,param.obj)
  }
- if(linking||store.queues.size)return fail('请等待任务或登录完成')
+ if(linking||store.queues.size||store.preparing.size)return fail('请等待任务或登录完成')
  if(method==='appearance'){
  const displayName=typeof param.displayName==='string'?param.displayName.trim():''
  if(!displayName||displayName.length>24||/[\x00-\x1f\x7f]/.test(displayName))return fail('请输入 1 至 24 个字符')
@@ -45,7 +57,7 @@ async function handle(method,param={}){
  try{space.save()}catch(e){Object.assign(d,old);throw e}
  return store.describe()
  }
- if(method==='logout'){lock();return {ok:true}}
+ if(method==='logout'){if(personal)fs.writeFileSync(disabled,'1');personal=false;lock();return {ok:true}}
  if(method==='models'){
  try{
  const u=new URL(param.base)
@@ -60,15 +72,28 @@ async function handle(method,param={}){
  const i=param.i
  if(!Number.isInteger(i)||i<0||i>store.slots.length)return fail('成员编号错误')
  const prev=store.slots[i]
+ if(method==='editAgent'){
+ try{store.lib.edit(param)}catch{return fail('检查昵称是否重复、账号及模型是否有效')}
+ store.reset();return store.describe()
+ }
  if(method==='unlink'){
- if(!prev||linking)return fail('成员编号错误')
- if(prev?.type==='chatgpt'){
- const dir=store.folder(i)
+ if(!prev)return fail('成员编号错误')
+ store.lib.remove(i);store.reset();return store.describe()
+ }
+ if(method==='forget'){
+ const a=store.lib.accounts.find(a=>a.id===param.accountId)
+ if(!a||store.slots.some(s=>s?.accountId===a.id))return fail('请先移除或改绑关联成员')
+ if(a.type==='chatgpt'&&!a.existingHome){
+ const dir=path.join(space.dir,'codex',a.id)
+ linking=true
+ try{
  if(fs.existsSync(dir)&&!await new Promise(resolve=>{
  const proc=core.execute(['logout'],dir,dir);proc.stdout.resume();proc.on('error',()=>resolve(false));proc.on('close',c=>resolve(c===0))
  }))return fail('未能退出 ChatGPT，请稍后重试')
+ }finally{linking=false}
  }
- change(i,null);return store.describe()
+ store.lib.transaction(()=>store.lib.accounts.splice(store.lib.accounts.indexOf(a),1))
+ store.reset();return store.describe()
  }
  if(method!=='connect'||prev||i!==store.slots.length)return fail('请先解除原连接')
  const name=param.name.trim()
@@ -93,10 +118,11 @@ async function handle(method,param={}){
  if(!ok)return fail('登录未完成，请重试并在浏览器中确认授权。')
  await core.info(dir,false)
  }else return fail('未知连接类型')
- change(i,slot);return store.describe()
+ store.lib.transaction(()=>store.slots.push(store.lib.bind(slot)));store.reset();return store.describe()
  }catch(e){return fail(/^API 返回 \d+$/.test(e.message)?e.message+'，请核对密钥、额度与模型名。':'连接失败，请检查网络、登录或接口地址。')}
  finally{linking=false;logging=null}
 }
+setInterval(()=>{if(store&&!linking)try{store.tick()}catch{}},10000)
 if(!app.requestSingleInstanceLock())app.quit()
 else{
  app.on('second-instance',()=>{win?.restore();win?.show()})
@@ -112,10 +138,12 @@ else{
  win.webContents.on('will-navigate',(e,url)=>{if(url!==pathToFileURL(page).href)e.preventDefault()})
  win.webContents.session.setPermissionRequestHandler((w,p,cb)=>cb(false))
  win.on('close',e=>{
- if(linking||store?.queues.size){e.preventDefault();dialog.showMessageBox(win,{message:global.astraT('请等待回复完成，或取消正在进行的账号连接。')})}
+ if(linking||store?.queues.size||store?.preparing.size){e.preventDefault();dialog.showMessageBox(win,{message:global.astraT('请等待回复完成，或取消正在进行的账号连接。')})}
  })
+ if(process.platform==='win32'&&fs.existsSync(path.join(personalRoot,'device.key'))&&!fs.existsSync(disabled)){
+ try{useDevice()}catch{lock();dialog.showErrorBox('Astra-Uni','本机个人工作区未能解锁，原始数据未被覆盖。')}
+ }
  win.loadFile(page)
  })
  app.on('window-all-closed',()=>{lock();app.quit()})
 }
-
