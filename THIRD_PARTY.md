@@ -6,3 +6,5 @@
 - jsdom is used for development tests only.
 
 Use of third-party services is subject to their own terms and usage limits.
+
+Air uses Three.js (MIT, license in app/air.js). Local Markdown, sanitization, highlighting and math dependencies include marked, DOMPurify, highlight.js and KaTeX. Their license files accompany them in app/vendor/.

@@ -62,17 +62,37 @@ function invoke(dir,cwd,id,prompt,imagePaths=[],model,signal){
  })
 }
 
-async function chat(slot,messages,signal){
+async function chat(slot,messages,signal,onText){
  const url=new URL(slot.base)
  if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error(tr('仅支持 HTTPS 接口'))
  url.pathname=url.pathname.replace(/\/+$/,'')+'/chat/completions'
- const response=await fetch(url,{method:'POST',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(150000)]):AbortSignal.timeout(150000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+slot.key},body:JSON.stringify({model:slot.model,messages,stream:false})})
+ const response=await fetch(url,{method:'POST',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(150000)]):AbortSignal.timeout(150000),headers:{'Content-Type':'application/json','Authorization':'Bearer '+slot.key},body:JSON.stringify({model:slot.model,messages,stream:!!onText})})
  if(!response.ok)throw Error(tr('API 返回 ')+response.status)
+ if(onText&&response.headers.get('content-type')?.includes('text/event-stream')){
+  let text='',buffer='',done=false
+  const decoder=new TextDecoder()
+  for await(const chunk of response.body){
+   buffer+=decoder.decode(chunk,{stream:true})
+   const lines=buffer.split('\n');buffer=lines.pop()
+   for(const line of lines){
+    if(!line.startsWith('data:'))continue
+    const raw=line.slice(5).trim()
+    if(raw==='[DONE]'){done=true;break}
+    if(!raw)continue
+    const part=JSON.parse(raw).choices?.[0]
+    if(typeof part?.delta?.content==='string'){text+=part.delta.content;onText(text)}
+    if(part?.finish_reason)done=true
+   }
+   if(done)break
+  }
+  if(!done||!text.trim())throw Error(tr('接口格式不兼容'))
+  return text.trim()
+ }
  const answer=(await response.json()).choices?.[0]?.message?.content
  if(typeof answer!=='string'||!answer.trim())throw Error(tr('接口格式不兼容'))
  return answer.trim()
 }
-function createStore(vault,api={info,invoke,chat}){
+function createStore(vault,api={info,invoke,chat},notify=()=>{}){
  const {dir,data,save}=vault,{slots,projects,user}=data
  data.drafts??={}
  // v0.2 stored the owner as seat 3. Use an explicit key before accepting member four.
@@ -92,7 +112,7 @@ function createStore(vault,api={info,invoke,chat}){
  return results
  }
  const folder=i=>slots[i].existingHome||path.join(dir,'codex',slots[i].accountId||slots[i].uuid)
- const describe=()=>({user:data.displayName||user,trail:data.trail!==false,accounts:lib.accounts.map(({id,label,type,model})=>({id,label,type,model})),names:names(),slots:slots.map(s=>s?{uuid:s.uuid,accountId:s.accountId,bio:s.bio,instructions:s.instructions,name:s.name,avatar:s.avatar??slots.indexOf(s)%3,type:s.type,model:s.model}:null)})
+ const describe=()=>({preferences:data.preferences||{},user:data.displayName||user,trail:data.trail!==false,accounts:lib.accounts.map(({id,label,type,model})=>({id,label,type,model})),names:names(),slots:slots.map(s=>s?{uuid:s.uuid,accountId:s.accountId,bio:s.bio,instructions:s.instructions,name:s.name,avatar:s.avatar??slots.indexOf(s)%3,type:s.type,model:s.model}:null)})
  const queues=new Map()
  let cache,inflight
  const add=(id,i,text,ref=null,attachments=[])=>{const msgs=projects[id].messages,record=[i,text,ref,now(),i==='owner'?(data.displayName||user):names()[i]||null,i==='owner'?3:slots[i]?.avatar??i%3,slots[i]?.uuid];if(attachments.length)record.push(attachments);msgs.push(record);save();return msgs.length-1}
@@ -147,7 +167,9 @@ function createStore(vault,api={info,invoke,chat}){
  const history=(state.history||[]).slice(-12)
  const images=attachments.filter(a=>a.type==='image')
  const request={role:'user',content:images.length?[{type:'text',text:input},...images.map(a=>({type:'image_url',image_url:{url:`data:${a.mime};base64,${a.data}`}}))]:input}
- answer=await api.chat(slot,[{role:'system',content:prefix},...history,request],run.signal)
+ run.partial??={}
+ try{answer=await api.chat(slot,[{role:'system',content:prefix},...history,request],run.signal,data.preferences?.stream===false?undefined:text=>{run.partial[i]=text})}
+ finally{delete run.partial[i]}
  next={uuid:slot.uuid,history:[...history,request,{role:'assistant',content:answer}].slice(-12)}
  }else{
  const images=attachments.filter(a=>a.type==='image')
@@ -174,7 +196,7 @@ function createStore(vault,api={info,invoke,chat}){
  let minutes=0
  if(group&&!review)answer=answer.replace(/\[\[\s*later\s*[:：]\s*(\d+)\s*\]\]/ig,(_,n)=>{minutes=Math.max(1,Math.min(720,+n));return ''}).trim()
  if(!answer||answer==='SKIP'){save();return null}
- const idx=add(id,i,answer,ref)
+ const idx=add(id,i,answer,ref);run.replied=true
  if(minutes&&!wake&&(pr.followups||[]).length<5){
  pr.followups=[...(pr.followups||[]),{id:randomUUID(),agent:i,uuid:slot.uuid,due:now()+minutes*60}]
  save();note(names()[i]+tr(' 将在 ')+minutes+tr(' 分钟后跟进。'))
@@ -275,17 +297,64 @@ function createStore(vault,api={info,invoke,chat}){
  note(tr('本轮讨论结束'))
  }
  function start(id,args){
-  const run=teamKit.controller()
+  const run=teamKit.controller(()=>notify('approval'))
   runs.set(id,run)
   const job=Promise.resolve().then(()=>work(id,...args)).catch(()=>{if(!run.signal.aborted)add(id,-1,tr('调度中断，请检查账号。'))}).finally(()=>{
    try{if(run.signal.aborted)add(id,-1,tr('协作已终止'))}finally{runs.delete(id);queues.delete(id)}
    projects[id].lastStates=run.signal.aborted?{}:run.states
+   if(run.replied&&!run.signal.aborted)notify('complete')
   })
   queues.set(id,job)
  }
  const preparing=new Set()
  async function request(route,obj={}){
  const ok=(data)=>({status:200,data})
+ if(route==='/workspace'){
+  const result=[],query=String(obj.query||'').trim().toLowerCase(),kind=obj.kind
+  for(const [id,p] of Object.entries(projects)){
+   const meta={id,name:p.name,group:p.group||'',state:p.state||'',length:p.messages.length}
+   if(kind==='projects'){result.push(meta);continue}
+   if(p.state==='trash')continue
+   if(kind==='tasks'){
+    const run=runs.get(id)?.snapshot()
+    if(run||p.followups?.length||p.lastStates&&Object.keys(p.lastStates).length)
+     result.push({...meta,task:run?(run.pending.length?'approval':run.paused?'paused':'running'):p.followups?.length?'scheduled':Object.values(p.lastStates||{}).some(x=>['failed','quota'].includes(x))?'failed':'finished'})
+    continue
+   }
+   for(let i=p.messages.length-1;i>=0;i--){
+    const m=p.messages[i]
+    if(m[0]===-1)continue
+    if(kind==='search'&&(!query||!(m[1]+' '+(m[4]||'')).toLowerCase().includes(query)))continue
+    if(kind==='saved'&&!p.saved?.includes(i))continue
+    if(kind==='results'&&m[0]==='owner'&&!m[7]?.length)continue
+    if(kind==='outline'&&(id!==obj.id||m[0]!=='owner'))continue
+    if(!['search','saved','results','outline'].includes(kind))continue
+    const at=Math.max(0,m[1].toLowerCase().indexOf(query)-35)
+    result.push({...meta,i,author:m[4],time:m[3],text:m[1].slice(at,at+160)||m[7]?.map(f=>f.name).join(', '),pin:p.pin===i})
+   }
+  }
+  if(kind!=='projects')result.sort((a,b)=>(b.time||0)-(a.time||0))
+  return ok(result)
+ }
+ if(route==='/organize'){
+  if(!Object.hasOwn(projects,obj.id))return {status:404}
+  const p=projects[obj.id],i=obj.index
+  if(obj.action==='group')p.group=String(obj.value||'').trim().slice(0,50)
+  else if(['pin','save'].includes(obj.action)){
+   if(!Number.isInteger(i)||!p.messages[i]||p.messages[i][0]===-1)return {status:400}
+   if(obj.action==='pin')p.pin=p.pin===i?null:i
+   else {const set=new Set(p.saved||[]);if(set.has(i))set.delete(i);else set.add(i);p.saved=[...set]}
+  }else if(['archive','trash','restore'].includes(obj.action)){
+   if(obj.action!=='restore'&&(queues.has(obj.id)||preparing.has(obj.id)||p.followups?.length))return {status:423}
+   p.state=obj.action==='restore'?'':obj.action
+   if(!Object.values(projects).some(x=>!x.state)){
+    let n=1,name=tr('新项目');while(Object.values(projects).some(x=>x.name===name))name=tr('新项目')+' '+(++n)
+    projects[randomUUID()]={name,messages:[]}
+   }
+  }else return {status:400}
+  save();return ok({id:Object.keys(projects).find(k=>!projects[k].state)})
+ }
+ if(route==='/stopReply'){runs.get(obj.id)?.control({action:'stop'});return ok({})}
  if(route==='/quota'||route==='/quota/refresh'){
  if(cache&&now()-cache.at<(route==='/quota'?120:15))return ok(cache)
  if(!inflight){
@@ -316,9 +385,9 @@ function createStore(vault,api={info,invoke,chat}){
  if(route==='/draft'){if(Object.hasOwn(projects,obj.id)&&typeof obj.text==='string'){data.drafts[obj.id]=obj.text.slice(0,4000);save()}return ok({})}
  if(route.startsWith('/projects/')){
  let id=route.slice(10)
- if(!Object.hasOwn(projects,id))id=Object.keys(projects)[0]
+ if(!Object.hasOwn(projects,id)||projects[id].state)id=Object.keys(projects).find(k=>!projects[k].state)
  const activity=Object.fromEntries([...runs].map(([key,r])=>[key,r.snapshot().pending.length?'待确认':r.snapshot().paused?'已暂停':'讨论中']))
- return ok({id,activity,policy:teamKit.rules(projects[id]),live:runs.get(id)?.snapshot(),last:projects[id].lastStates,scheduled:projects[id].followups?.length||0,messages:projects[id].messages,draft:data.drafts[id]||"",notes:projects[id].notes||[],projects:Object.entries(projects).map(([k,v])=>[k,v.name,v.messages.length])})
+ return ok({id,activity,pin:projects[id].pin,saved:projects[id].saved||[],partial:runs.get(id)?.partial||{},policy:teamKit.rules(projects[id]),live:runs.get(id)?.snapshot(),last:projects[id].lastStates,scheduled:projects[id].followups?.length||0,messages:projects[id].messages,draft:data.drafts[id]||"",notes:projects[id].notes||[],projects:Object.entries(projects).filter(([,v])=>!v.state).map(([k,v])=>[k,v.name,v.messages.length,v.messages.at(-1)?.[3]||0,v.group||""])})
  }
  let {id,text,count,team,check,group}=obj
  if(route==='/note'&&Object.hasOwn(projects,id)){
@@ -337,6 +406,7 @@ function createStore(vault,api={info,invoke,chat}){
  if(!Object.hasOwn(projects,id)||typeof text!=='string')return {status:400}
  text=text.trim()
  if(route==='/send'){
+ if(projects[id].state)return {status:423}
  if(text.length>4000)return {status:400}
  const selected=roster(projects[id])
  if(!selected.length)return {status:412}
@@ -354,10 +424,11 @@ function createStore(vault,api={info,invoke,chat}){
  start(id,[k,team,check,group===true])
  }else if(!text||text.length>50)return {status:400}
  else if(route==='/delete'){
+ if(projects[id].state!=='trash')return {status:403}
  if(queues.has(id)||preparing.has(id)||projects[id].name!==text||projects[id].messages.length!==count)return {status:423}
  delete data.drafts[id];delete projects[id]
  if(!Object.keys(projects).length)projects[randomUUID()]={name:tr('新项目'),messages:[]}
- id=Object.keys(projects)[0];save()
+ id=Object.keys(projects).find(k=>!projects[k].state);save()
  }else if(route==='/create'||route==='/rename'){
  if(Object.entries(projects).some(([k,v])=>v.name===text&&(route==='/create'||k!==id)))return {status:409}
  if(route==='/create'){

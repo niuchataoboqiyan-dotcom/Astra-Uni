@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 import zipfile,tarfile,hashlib,sys,stat,plistlib,json,urllib.request,shutil
 b=Path('dist')
 b.mkdir(exist_ok=True)
@@ -20,9 +21,13 @@ def binary(kind):
         for m in t:
             if m.name.endswith('/bin/'+exe):return t.extractfile(m).read()
     raise ValueError('Missing Codex executable')
-files=['device.cjs','team.cjs','studio.js','main.cjs','preload.cjs','index.html','ui.js','vault.cjs','core.cjs','attachments.cjs','en.json','package.json','icon.png']
+files=['device.cjs','team.cjs','studio.js','main.cjs','preload.cjs','index.html','ui.js','vault.cjs','core.cjs','attachments.cjs','en.json','package.json','icon.png','desktop.cjs','spin.js','workspace.css','workspace.js','preferences.js','air.js','air-icon.png','polish.css']
+files.extend(p.relative_to('app').as_posix() for p in Path('app/vendor').rglob('*') if p.is_file())
 version=json.loads(Path('app/package.json').read_text(encoding='utf-8'))['version']
 def add_app(out,prefix):
+    for source in files:
+        if source.endswith((".cjs",".js")) and not source.startswith("vendor/"):
+            subprocess.run(["node","--check","app/"+source],check=True)
     modules=Path('app/node_modules')
     if not modules.is_dir():raise SystemExit('Run npm ci --prefix app --omit=dev before building')
     for n in files:out.write('app/'+n,prefix+n)

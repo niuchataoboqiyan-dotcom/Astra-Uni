@@ -14,6 +14,12 @@ const Studio=(()=>{
  }
  function open(title){
   box.replaceChildren()
+  if(box.closest('#center')){
+   if(title!==t('账号与成员','Accounts & agents')&&!title.startsWith(t('项目协作','Project collaboration'))){
+    const bar=line(box);btn(bar,t('← 返回成员列表','← Back to agents'),library);el(bar,'h3',title)
+   }
+   return
+  }
   const h=line(box)
   el(h,'h2',title).id='panelTitle'
   btn(h,t('关闭','Close'),()=>box.close())
@@ -36,7 +42,10 @@ const Studio=(()=>{
   err.role='alert'
   const b=btn(row,t('保存','Save'),async()=>{
    b.disabled=true
-   try{const msg=await save();if(msg)err.textContent=msg;else box.close()}
+   try{const msg=await save();if(msg)err.textContent=msg;else if(box.closest('#center')){
+    if(box.querySelector('.faces8'))library()
+    else err.textContent=t('已保存','Saved')
+   }else box.close()}
    catch{err.textContent=t('未保存，请在任务结束后重试。','Not saved. Retry when idle.')}
    finally{b.disabled=false}
   },'strong')
@@ -70,8 +79,12 @@ const Studio=(()=>{
   const {profile}=ctx.get()
   open(t('账号与成员','Accounts & agents'))
   const actions=line(box)
-  btn(actions,t('项目协作','Project rules'),project)
-  btn(actions,t('连接新账号','Connect account'),()=>{box.close();settings()})
+  if(!box.closest('#center'))btn(actions,t('项目协作','Project rules'),project)
+  btn(actions,t('连接新账号','Connect account'),()=>{
+   if(box.closest('#center'))$('settings').addEventListener('close',()=>{if(box.closest('#center'))library()},{once:true})
+   else box.close()
+   settings()
+  })
   if(profile.accounts.length)btn(actions,t('＋ 创建成员','＋ New agent'),()=>agent(),'strong')
   el(box,'p',t('同一账号下的成员使用独立会话，共用账号额度。','Agents on one account have separate sessions and share quota.'))
   profile.accounts.forEach((a,j)=>{
@@ -105,20 +118,35 @@ const Studio=(()=>{
   const p=creating?{discover:true,mention:'ask',delegate:'ask',limit:6}:policy
   if(!p||!profile.slots.some(Boolean))return library()
   open(t('项目协作','Project collaboration')+' · '+(creating?createName:$('title').textContent))
-  const head=line(box)
-  el(head,'span',t('参与成员 · 首位负责默认回复','Participants · first replies by default'))
-  if(!creating)btn(head,t('管理账号与成员','Accounts & agents'),library)
-  const card=tile(box),rows=[]
+  const head=line(box);head.classList.add('teamHead')
+  const count=el(head,'h3','')
+  if(!creating&&!box.closest('#center'))btn(head,t('管理成员','Manage agents'),library)
+  const card=el(box,'div','','teamGrid'),rows=[]
   profile.slots.forEach(s=>{
    if(!s)return
-   rows.push([s.uuid,check(card,s.name+(s.bio?' · '+s.bio:''),!p.members||p.members.includes(s.uuid))])
+   const input=check(card,'',!p.members||p.members.includes(s.uuid)),label=input.parentElement
+   paint(label,s.avatar);el(label,'span',s.name);label.title=s.bio||s.name
+   rows.push([s.uuid,input,s.name])
   })
-  el(box,'h3',t('快速设置','Presets'))
-  const presets=line(box),form=tile(box)
+  const reply=el(box,'p','','replyHint')
+  function updateRoster(){
+   const chosen=rows.filter(r=>r[1].checked)
+   count.textContent=t('参与成员','Participants')+'  ·  '+chosen.length+'/'+rows.length
+   reply.textContent=chosen.length?t('未指定成员时，由 '+chosen[0][2]+' 回复。','Default responder: '+chosen[0][2]+'.'):t('请至少选择一位成员。','Select at least one agent.')
+  }
+  card.onchange=updateRoster;updateRoster()
+  el(box,'h3',t('成员如何协作？','How should agents work together?'))
+  const presets=line(box);presets.classList.add('presets')
+  const advanced=el(box,'details','','policyDetails')
+  const summary=el(advanced,'summary',t('高级设置','Advanced settings'))
+  const mode=el(summary,'span','')
+  const form=tile(advanced)
+  el(form,'h3',t('成员能看到什么？','What can agents see?'))
   const discover=check(form,t('成员可见彼此的名字','Share member names'),p.discover)
   const bios=check(form,t('分享成员介绍与能力','Share bios and skills'),p.bios)
   const status=check(form,t('分享本轮工作状态','Share current work status'),p.status)
   const history=check(form,t('分享本项目最近 8 条对话（含单独提问的文字）','Share last 8 messages, including targeted text'),p.history)
+  el(form,'h3',t('成员可以做什么？','What can agents do?'))
   const opts=[['deny',t('禁止','Deny')],['ask',t('每次确认','Ask first')],['allow',t('允许','Allow')]]
   const mention=field(form,t('主动 @ 其他成员','Contact peers'),p.mention,opts)
   const delegate=field(form,t('分派任务 · /assign @成员 或本次协作','Delegate · /assign @name or Team'),p.delegate,opts)
@@ -130,12 +158,29 @@ const Studio=(()=>{
   }
   discover.onchange()
   for(const [label,v] of [[t('独立工作','Independent'),'deny'],[t('按需协作','Ask first'),'ask'],[t('自主协作','Autonomous'),'allow']]){
-   btn(presets,label,()=>{discover.checked=v!=='deny';bios.checked=status.checked=v==='allow';history.checked=false;mention.value=delegate.value=v;discover.onchange()})
+   const choice=btn(presets,label,()=>{discover.checked=v!=='deny';bios.checked=status.checked=v==='allow';history.checked=false;mention.value=delegate.value=v;discover.onchange();markPreset()})
+   choice.dataset.policy=v
+   const hints={deny:t('只回复你的提问，不能互相联系。','Only answer you. No peer contact.'),ask:t('联系其他成员或派工前，先问你。','Ask you before contacting or assigning others.'),allow:t('成员可自行联系和派工，无需确认。','Contact and assign others without approval.')}
+   el(choice,'small',hints[v])
   }
-  el(box,'p',t('关闭成员可见后仅支持日常对话。项目共识始终共享。参与接力者可见本轮内容与附件。保存会重置项目会话并取消跟进，聊天记录保留。','Hidden names disable group, team and review. Decisions are shared. Handoffs include current messages and files. Saving resets project sessions and cancels follow-ups. Logs remain.'))
+  function markPreset(){
+   let active=false
+   for(const b of presets.children){
+    const v=b.dataset.policy
+    const match=discover.checked===(v!=='deny')&&bios.checked===(v==='allow')&&status.checked===(v==='allow')&&!history.checked&&mention.value===v&&delegate.value===v
+    if(match)active=true
+    b.setAttribute('aria-pressed',String(match))
+   }
+   mode.textContent=(active?'':t('自定义 · ','Custom · '))+(history.checked?t('共享最近 8 条消息','Last 8 messages shared'):t('不共享历史消息','History off'))
+  }
+  form.addEventListener('change',markPreset);markPreset()
+  el(form,'p',t('关闭成员可见后仅支持日常对话。切换协作方式会重设共享与派工权限。','Hiding names limits the project to chat. Presets reset sharing and delegation.'))
+  el(box,'p',t('项目共识始终共享。参与接力的成员能看到本轮消息和附件。','Project decisions are shared. Participants see this round’s messages and files.'))
+  if(!creating)el(box,'p',t('保存会重置成员会话并取消待跟进任务，聊天记录保留。','Saving resets agent sessions and cancels follow-ups. Chat history is kept.'),'saveHint')
   finish(async()=>{
    const members=rows.filter(r=>r[1].checked).map(r=>r[0])
-   if(!members.length||!limit.value||!limit.checkValidity())return t('请选择成员并检查次数','Select agents and check the limit')
+   if(!members.length)return t('请至少选择一位成员','Select at least one agent')
+   if(!limit.value||!limit.checkValidity()){advanced.open=true;limit.focus();return t('请输入 1 到 20 的整数','Enter a whole number from 1 to 20')}
    const r=await call('request',{route:creating?'/create':'/policy',obj:{id,text:creating?createName:'',policy:{members,discover:discover.checked,bios:bios.checked,status:status.checked,history:history.checked,mention:mention.value,delegate:delegate.value,limit:+limit.value}}})
    if(r.status===409)return t('项目名称已存在','Project name already exists')
    if(r.status!==200)return t('请等待本轮结束后保存','Wait until this round finishes')

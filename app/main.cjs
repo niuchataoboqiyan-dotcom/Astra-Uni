@@ -10,14 +10,16 @@ global.astraT=text=>lang==='en'?(dictionary[text]??text):text
 ipcMain.on('locale',e=>{e.returnValue={lang,dictionary}})
 const page=path.join(__dirname,'index.html')
 let win,space,store,linking=false,logging=null
-function lock(){space?.lock();space=store=null}
+const desktop=require('./desktop.cjs')(()=>win,()=>space,()=>lang)
+function connect(v){return core.createStore(v,undefined,kind=>desktop.notify(kind,v))}
+function lock(){desktop.clear();space?.lock();space=store=null}
 const personalRoot=path.join(app.getPath('userData'),'local-desktop')
 const device=require('./device.cjs')
 const disabled=path.join(personalRoot,'signed-out')
 let personal=false
 function useDevice(){
  const v=device.open(personalRoot)
- const s=core.createStore(v)
+ const s=connect(v)
  space=v;store=s;personal=true
 }
 const fail=msg=>({error:msg})
@@ -37,10 +39,39 @@ async function handle(method,param={}){
  }
  if(method==='auth'){
  if(space)return fail('请先退出当前账号')
- try{space=vault.open(base,param.user,param.pass,param.create===true);store=core.createStore(space);setImmediate(()=>{try{store.tick()}catch{}});return {...store.describe(),pid:space.data.active}}
+ try{space=vault.open(base,param.user,param.pass,param.create===true);store=connect(space);setImmediate(()=>{try{store.tick()}catch{}});return {...store.describe(),pid:space.data.active}}
  catch(e){lock();return fail(e.message.startsWith('用户')?e.message:'本机存储不可用，未覆盖记录。')}
  }
  if(!store)return fail('请登录')
+ if(method==='exportChat'){
+  const p=Object.hasOwn(space.data.projects,param.id)&&space.data.projects[param.id]
+  if(!p)return fail('Project unavailable')
+  const pdf=param.format==='pdf',ext=pdf?'pdf':'md'
+  const dest=await dialog.showSaveDialog(win,{defaultPath:'Astra-Uni-'+Date.now()+'.'+ext,filters:[{name:ext,extensions:[ext]}]})
+  if(dest.canceled)return {cancelled:true}
+  if(!dest.filePath.toLowerCase().endsWith('.'+ext))return fail('Invalid extension')
+  let bytes
+  if(pdf){
+   if(space.data.active!==param.id&&personal)return fail('Project changed')
+   bytes=await win.webContents.printToPDF({printBackground:false,pageSize:'A4'})
+  }else bytes='# '+p.name+'\n\n'+p.messages.filter(m=>m[0]!==-1).map(m=>'## '+m[4]+' · '+new Date(m[3]*1000).toLocaleString()+'\n\n'+m[1]+(m[7]||[]).map(f=>'\n- '+f.name).join('')).join('\n\n')
+  await fs.promises.writeFile(dest.filePath,bytes,{flag:'wx'})
+  return {ok:true}
+ }
+ if(method==='desktopState'){
+  try{desktop.sync()}catch{}
+  return desktop.startup()
+ }
+ if(method==='startup'&&typeof param.enabled==='boolean')return desktop.startup(param.enabled)
+ if(method==='testNotification')return {ok:desktop.notify('test',space)}
+ if(method==='preferences'){
+  const types={stream:[true,false],navTasks:[true,false],navResults:[true,false],navAgents:[true,false],navSaved:[true,false],complete:[true,false],approval:[true,false],sound:[true,false],foreground:[true,false],tray:[true,false],hideOnClose:[true,false],accent:['lime','blue'],motion:['system','on','off'],size:[14,16,18,20],spacing:['compact','normal','loose'],send:['enter','ctrl'],time:[true,false],scroll:[true,false],setup:[true,false],quote:['auto','all','none'],dates:[true,false],order:['created','recent','name'],collapsed:[true,false],width:['standard','wide','compact']}
+  if(!param||Object.entries(param).some(([k,v])=>!Object.hasOwn(types,k)||!types[k].includes(v)))return fail('设置无效')
+  const old=space.data.preferences
+  space.data.preferences={...param}
+  try{desktop.sync();space.save()}catch(e){space.data.preferences=old;desktop.sync();throw e}
+  return {ok:true}
+ }
  if(method==='request'){
  if(personal&&param.route.startsWith('/projects/')&&Object.hasOwn(space.data.projects,param.route.slice(10))&&space.data.active!==param.route.slice(10)){
  space.data.active=param.route.slice(10);space.save()
@@ -125,25 +156,30 @@ async function handle(method,param={}){
 setInterval(()=>{if(store&&!linking)try{store.tick()}catch{}},10000)
 if(!app.requestSingleInstanceLock())app.quit()
 else{
- app.on('second-instance',()=>{win?.restore();win?.show()})
+ app.on('second-instance',desktop.show)
  ipcMain.handle('astra',async(e,m,p)=>{
  if(e.senderFrame!==win.webContents.mainFrame||e.senderFrame.url!==pathToFileURL(page).href)return fail('页面不可用')
  if(m==='cancel'){logging?.kill();return {}}
  try{return await handle(m,p)}catch{return fail('操作失败，请检查本机存储或网络。')}
  })
  app.whenReady().then(()=>{
+ if(process.platform==='win32')app.setAppUserModelId('Astra-Uni')
  if(process.platform!=='darwin')Menu.setApplicationMenu(null)
- win=new BrowserWindow({width:1330,height:890,minWidth:760,minHeight:600,title:'Astra-Uni',backgroundColor:'#f6faff',icon:path.join(__dirname,'icon.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false,partition:'astra'}})
+ win=new BrowserWindow({width:1330,height:890,minWidth:760,minHeight:600,title:'Astra-Uni',backgroundColor:'#090f1b',
+ ...(process.platform==='win32'?{titleBarStyle:'hidden',titleBarOverlay:{color:'#00000000',symbolColor:'#e4edf9',height:32}}:{}),icon:path.join(__dirname,'icon.png'),webPreferences:{backgroundThrottling:false,preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false,partition:'astra'}})
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  win.webContents.on('will-navigate',(e,url)=>{if(url!==pathToFileURL(page).href)e.preventDefault()})
  win.webContents.session.setPermissionRequestHandler((w,p,cb)=>cb(false))
+ desktop.attach(win,()=>linking||store?.queues.size||store?.preparing.size)
  win.on('close',e=>{
+ if(e.defaultPrevented)return
  if(linking||store?.queues.size||store?.preparing.size){e.preventDefault();dialog.showMessageBox(win,{message:global.astraT('请等待回复完成，或取消正在进行的账号连接。')})}
  })
  if(process.platform==='win32'&&fs.existsSync(path.join(personalRoot,'device.key'))&&!fs.existsSync(disabled)){
  try{useDevice()}catch{lock();dialog.showErrorBox('Astra-Uni','本机个人工作区未能解锁，原始数据未被覆盖。')}
  }
- win.loadFile(page)
+ win.show();win.focus();win.loadFile(page)
  })
  app.on('window-all-closed',()=>{lock();app.quit()})
 }
+

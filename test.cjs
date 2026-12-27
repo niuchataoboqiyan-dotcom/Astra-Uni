@@ -55,6 +55,20 @@ async function run(text,props={},id='main'){
  await run('@B hi',{},r.data.id)
  assert(!JSON.stringify(calls.at(-1)).includes('shared info'))
  assert.equal((await st.request('/projects/'+r.data.id)).data.messages.length,4)
+ for(const action of ['save','pin']){
+  assert.equal((await st.request('/organize',{id:r.data.id,index:0,action})).status,200)
+ }
+ assert((await st.request('/workspace',{kind:'saved'})).data.some(x=>x.id===r.data.id&&x.i===0))
+ assert.equal((await st.request('/projects/'+r.data.id)).data.pin,0)
+ const change=action=>st.request('/organize',{id:r.data.id,action})
+ assert.equal((await st.request('/delete',{id:r.data.id,text:'Second',count:4})).status,403)
+ for(const action of ['archive','restore','trash','restore','trash']){
+  assert.equal((await change(action)).status,200)
+  assert.equal(a.data.projects[r.data.id].state,action==='restore'?'':action)
+  assert.equal(a.data.projects[r.data.id].messages.length,4)
+ }
+ assert(!(await st.request('/workspace',{kind:'saved'})).data.some(x=>x.id===r.data.id))
+ assert.equal((await st.request('/delete',{id:r.data.id,text:'Second',count:3})).status,423)
  assert.equal((await st.request('/delete',{id:r.data.id,text:'Second',count:4})).status,200)
  assert.equal(a.data.projects.main.messages[0][0],'owner')
  for(let i=3;i<7;i++)st.slots.push({name:'AI'+i,uuid:String(i),type:'api',avatar:7})

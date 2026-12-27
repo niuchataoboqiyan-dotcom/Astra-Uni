@@ -66,7 +66,7 @@ function library({data,save}){
  }
  return {accounts,edit,remove,transaction,bind}
 }
-function controller(){
+function controller(onPending=()=>{}){
  const abort=new AbortController(),states={},pending=new Map()
  let paused=false,resume=[]
  const checkpoint=async()=>{
@@ -77,7 +77,7 @@ function controller(){
   if(mode==='deny'||abort.signal.aborted)return false
   if(mode==='allow')return true
   const token=randomUUID()
-  return new Promise(resolve=>pending.set(token,{token,from,to,kind,resolve}))
+  return new Promise(resolve=>{pending.set(token,{token,from,to,kind,resolve});onPending()})
  }
  function control({action,token}){
   if(action==='pause')paused=true

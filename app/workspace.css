@@ -1,0 +1,55 @@
+﻿#ui #workNav{display:grid;grid-template-columns:1fr 1fr;gap:3px;flex:none;width:100%;margin:5px 0}
+#ui #workNav button{font-size:12px;padding:6px;min-height:32px;justify-content:center;background:#ffffff08;border:1px solid #ffffff0c;white-space:normal}
+#ui #workNav button:first-child{grid-column:1/-1}
+#ui #workNav button:hover{color:var(--a);background:var(--glow)}
+#ui .folderGroup>strong{display:block;font-size:13px;padding:10px;color:#b6c7dd;overflow-wrap:anywhere}
+#ui .folderGroup:not(:has(.project:not([hidden]))){display:none}
+#ui .chatNav{display:flex;gap:3px;flex:none;margin-left:auto}
+#ui .chatNav button,#ui .messageTools button,#ui #pinBar button{padding:5px 7px;font-size:12px;color:#bdcee5}
+#ui .messageTools{display:flex;gap:2px;flex-wrap:wrap;opacity:.52;margin-top:5px}
+#ui .messageTools .remember{position:static;opacity:1;transform:none}
+#ui .wrap:hover .messageTools,#ui .messageTools:focus-within{opacity:1}
+#ui .messageTools button:hover,#ui .chatNav button:hover{color:var(--a)}
+#ui #feed article .rich{white-space:normal;overflow-wrap:anywhere;min-width:0}
+#ui #feed .rich p{font-size:inherit;line-height:inherit;margin:.45em 0}
+#ui #feed .rich>:first-child{margin-top:0}
+#ui #feed .rich>:last-child{margin-bottom:0}
+#ui #feed .rich :is(h1,h2,h3,h4){font:600 1.14em/1.5 inherit;display:block;margin:14px 0 6px;color:inherit}
+#ui .rich pre,#ui .rich .tableScroll,#ui .rich .katex-display{overflow:auto;max-width:100%;scrollbar-width:thin}
+#ui .rich pre{display:flex;flex-direction:column-reverse;border-radius:13px;padding:12px;white-space:pre;background:#080f1e}
+#ui .rich pre button{align-self:end;color:var(--a);font-size:12px}
+#ui .rich code{font:14px/1.65 Consolas,monospace;background:#ffffff10;border-radius:5px;padding:2px 5px}
+#ui .rich pre code{background:none;padding:0}
+#ui .rich table{border-collapse:collapse;width:100%}
+#ui .rich :is(th,td){padding:7px 12px;border:1px solid #ffffff32;text-align:left}
+#ui .rich th{background:#ffffff12}
+#ui .rich :is(ul,ol){padding-left:1.5em}
+#ui .rich .katex svg{width:auto;stroke:none;fill:currentColor}
+#ui .message-attachments img,#ui .attachment-chip img{cursor:zoom-in}
+#ui .wrap{max-width:100%}
+#ui #pinBar,#ui #streamText{flex:none;position:relative;max-height:19vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#ui #streamText:not(:empty){padding:14px;background:#111b2d;border-radius:12px}
+#ui main:has(#book:not([hidden])) :is(#pinBar,#streamText){display:none}
+body #hub{width:min(790px,92vw);max-height:85vh;padding:22px}
+#hub .hubRow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #ffffff19}
+#hub h2{flex:1;margin:0}
+#hub .hubBody{overflow:auto;max-height:60vh;margin-top:12px}
+#hub .hubBody>.hubRow button:first-child{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;background:none!important;border:none!important}
+#hub .hubBody button span{display:block;color:#becce3;font-size:13px;margin-top:5px}
+body #zoomPic{max-width:95vw;max-height:95vh;padding:8px}
+#zoomPic img{display:block;max-width:90vw;max-height:89vh;cursor:zoom-out}
+@media print{
+ body,html,#ui,#ui main,#ui #feed,#ui .wrap,#ui .mine,#ui .msg{display:block!important;overflow:visible!important;height:auto!important;max-height:none!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:white!important;color:black!important;box-shadow:none!important;border:0!important;transform:none!important}
+ body *{color:black!important;text-shadow:none!important;filter:none!important;backdrop-filter:none!important}
+ body #ui aside,body #ui footer,body #ui header,body #ui .messageTools,body #ui .av,body #ui .person,body #ui #pinBar,body #ui #streamText,body canvas,body #space,body #ui #sky,body #ui #book{display:none!important}
+ #ui #feed .wrap label{display:block!important;margin-top:16px;font-weight:bold}
+ #ui .rich pre,#ui .rich code{white-space:pre-wrap!important;background:white!important}
+}
+
+/* Native caption controls float on the same background as the glass panels. */
+.winOverlay #windowGrip{position:fixed;inset:0 auto auto 0;width:env(titlebar-area-width,calc(100% - 150px));height:env(titlebar-area-height,32px);-webkit-app-region:drag;z-index:100}
+.winOverlay #ui{padding-top:calc(env(titlebar-area-height,32px) + 2px)}
+.winOverlay #ui header{-webkit-app-region:drag}
+.winOverlay #ui header :is(button,input,select,a,[role=button]){-webkit-app-region:no-drag}
+.winOverlay #gate #language{top:39px}
+@media(max-width:960px){.winOverlay #ui aside{top:35px}}

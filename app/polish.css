@@ -1,0 +1,144 @@
+﻿/* Workspace controls */
+#ui #accountPanel:popover-open {
+ position:fixed;inset:auto;margin:0;left:var(--panel-x);bottom:var(--panel-bottom);
+ width:min(344px,calc(100vw - 28px));max-height:var(--panel-height);overflow:auto;
+ padding:10px;background:#111a2b;color:#edf3ff;border:1px solid #52617b;border-radius:21px;
+ box-shadow:0 20px 62px #000b,inset 0 1px #ffffff25;scrollbar-width:thin;
+ font:14px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;overscroll-behavior:contain
+}
+#ui #accountPanel button{font-size:14px;min-height:38px;padding:9px 13px;color:#e8effd;justify-content:flex-start}
+#ui #accountPanel #signout{color:#ffa5a9}
+#ui #accountPanel #quota{margin:6px 0;padding:8px 10px 13px;border-block:1px solid #344259}
+#ui #quota .qh{display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:600}
+#ui #accountPanel #reload{width:32px;min-height:30px;justify-content:center;font-size:18px;padding:3px}
+#ui #accountPanel .qrow{display:grid;grid-template-columns:minmax(0,1fr) 58px 58px;align-items:center;gap:8px;padding:0 5px;margin:0;font-variant-numeric:tabular-nums}
+#ui #accountPanel .qrow small{font-size:12px;color:#aebed7;padding:6px 0}
+#ui #accountPanel summary.qrow{min-height:43px;border-radius:9px;cursor:pointer}
+#ui #accountPanel summary.qrow:hover,#ui #accountPanel details[open] summary{background:#212e45}
+#ui #accountPanel summary>div{display:flex;align-items:center;gap:9px;min-width:0}
+#ui #accountPanel summary .portrait{width:26px;height:26px;flex:none}
+#ui #accountPanel summary .agent-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+#ui #accountPanel summary>span{text-align:right;font-weight:500}
+#ui #accountPanel summary>span.low{color:#ff999b}
+#ui #accountPanel summary>span.missing{color:#b4c3da}
+#ui #accountPanel .reset{margin:3px 0 7px;background:#0b1321;padding:9px 13px;line-height:1.85;font-size:13px;color:#dbe7fa;border-radius:10px}
+#ui #accountPanel #stamp{display:block;font-size:12px;line-height:1.6;margin:9px 4px 0;color:#aabbd5}
+#ui #spinMenu,#ui #mentions,#ui #quick,#ui #rules,body #actions{background:#111a2b!important;border:1px solid #4a5971!important;border-radius:16px;box-shadow:0 18px 42px #0008;padding:7px;color:#eef3ff}
+#ui #spinMenu button,#ui #mentions button,#ui #quick button,body #actions button{padding:10px 14px;font-size:14px;line-height:1.45;border-radius:10px}
+#ui #rules{padding:15px;line-height:1.8}
+#ui #spinMenu button:hover,#ui #quick button:hover,body #actions button:hover{background:#26344a!important}
+#ui #book{width:min(900px,100%);margin:0 auto;padding:24px 14px 40px;scrollbar-width:thin}
+#book .paper{margin-top:20px}
+#book .eyebrow{font-size:13px;color:#a9bdd9;letter-spacing:.5px}
+#book h2{font-size:24px;margin:8px 0}
+#book p{color:#c1cee1;margin:6px 0 20px}
+#book #conversation{background:#ffffff0c;border:1px solid #ffffff24;padding:8px 14px}
+#book #conversation:before{content:'←'}
+#book #addNote{background:var(--a);color:#10170b;font-weight:600;padding:10px 15px}
+#book #entries article{margin:14px 0;padding:18px 22px;line-height:1.85;border:1px solid #ffffff26;background:#182338bc;border-radius:18px;cursor:text}
+#book #entries .split{margin-bottom:12px;color:#b9c7df;flex-wrap:wrap}
+#book #entries .split small{flex:1;overflow-wrap:anywhere}
+#book #entries button{font-size:13px;color:#ccdaf0}
+#book #entries button:last-child{color:#ffa7a9}
+/* Forms */
+body :is(dialog,#panel,#gate .card){font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;border-radius:23px!important;scrollbar-color:#566783 transparent;scrollbar-width:thin}
+body dialog:is(#modal,#profileBox,#settings,#panel){padding:24px 26px;max-height:calc(100dvh - 52px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#1b263b,#111a2b 60%)!important;border-color:#566683!important}
+body #panel{width:min(680px,92vw)}
+body #settings{width:min(580px,92vw)}
+body #modal,body #profileBox{width:min(465px,92vw)}
+body :is(dialog,#panel,#gate) :is(button,input,textarea,select){font:inherit;border-radius:11px;transition:background .15s,border-color .15s}
+body :is(dialog,#panel,#gate) :is(input:not([type=checkbox]),textarea,select){background:#0c1525!important;border:1px solid #41506a!important;width:100%;min-height:42px;margin:7px 0 0;padding:10px 13px;line-height:1.5;outline:0;color:#eff5ff!important;box-shadow:none}
+body :is(dialog,#panel,#gate) :is(input,textarea,select):focus{border-color:var(--a)!important;box-shadow:0 0 0 3px var(--glow)}
+body :is(dialog,#panel,#gate) :is(input,textarea)::placeholder{color:#8495b2}
+body :is(dialog,#panel,#gate) :is(button,input,select):disabled{opacity:.5;cursor:default}
+body :is(dialog,#panel,#gate) button{min-height:36px;padding:8px 14px;font-size:14px;cursor:pointer;border:1px solid #40506a!important;box-shadow:none}
+body :is(dialog,#panel,#gate) button:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+body :is(dialog,#panel,#gate) button:is(.primary,.strong){background:var(--a)!important;color:#10190a!important;font-weight:650;border-color:transparent!important;min-width:86px}
+body :is(dialog,#panel,#gate) button:is(.primary,.strong):hover{filter:brightness(1.09)}
+body :is(dialog,#panel) h2{font-size:21px;line-height:1.35;letter-spacing:0;margin:0 0 16px;overflow-wrap:anywhere}
+body #panel .line:first-child h2,#settings .split h2{margin:0 auto 0 0;min-width:0;flex:1}
+body #panel>.line:first-child,body #settings>.split{margin:-24px -26px 18px;padding:19px 26px 16px;background:#1a2539;position:sticky;top:-24px;z-index:4;border-bottom:1px solid #ffffff20;display:flex;align-items:center}
+body #panel .bottom{margin:18px -26px -24px;padding:15px 26px;bottom:-24px;background:#121c2e;z-index:3}
+body #panel .tile{padding:14px 17px;background:#ffffff05!important;border:1px solid #35445e!important;margin:13px 0;border-radius:16px}
+body #panel .tile h3{margin:0 0 10px;font-weight:550;overflow-wrap:anywhere}
+body #panel label{margin:13px 0;line-height:1.5}
+body #panel label:has(input[type=checkbox]),body #profileBox .switch{display:flex;align-items:flex-start;gap:10px;margin:0;padding:7px 0;overflow-wrap:anywhere}
+body :is(#panel,#profileBox) input[type=checkbox]{width:17px;height:17px;margin:2px 0 0;flex:none;cursor:pointer}
+body #panel label:has(:disabled){opacity:.6}
+body #panel .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+body #panel .presets button[aria-pressed=true]{border-color:var(--a)!important;background:var(--glow)!important;color:var(--a)!important}
+body #panel .faces8,body #settings #faces{display:flex;flex-wrap:wrap;gap:7px}
+body #panel .faces8 button,body #settings #faces button{width:46px;height:46px;display:grid;place-items:center;padding:4px;border:1px solid #42526d!important}
+body #panel .faces8 button[aria-pressed=true],body #settings #faces button[aria-pressed=true]{border-color:var(--a)!important;background:var(--glow)!important}
+body #panel .portrait,body #settings #faces .portrait{width:32px;height:32px;object-fit:contain}
+body :is(dialog,#gate) :is(.failure,.warn,#profileError):not(:empty){color:#ffb3af!important;background:#502432!important;padding:9px 12px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+body #settings #linkErr.success:not(:empty){background:#173e37!important;color:#a2f1c2!important}
+body #settings #privacy,body #settings #waiting{background:#0e192a!important;padding:14px 16px;border-radius:13px}
+body #settings #privacy summary{cursor:pointer}
+body #settings .tabs{display:flex;gap:8px}
+body #settings .tabs button{flex:1}
+body #settings #apiFields{grid-template-columns:1fr;gap:10px}
+body #settings #bind{width:100%;margin:14px 0}
+body #settings #portraits{padding:0;border:none}
+body #settings #connections button{white-space:normal}
+body #settings #roster>div{border-color:#ffffff22;color:#dce7fa;gap:7px}
+body #profileBox #profileBadge{background:linear-gradient(135deg,#39526c,#202e4e);color:var(--a);border:1px solid #8192b3}
+body #profileBox .switch{margin-top:16px}
+body dialog .end{display:flex;justify-content:flex-end;gap:9px;margin-top:21px}
+body #modal #value{min-height:104px;resize:vertical}
+/* Local sign-in */
+body #gate:not([hidden]){display:grid;grid-template-columns:minmax(230px,490px) minmax(365px,440px);align-items:safe center;justify-content:center;gap:clamp(26px,6vw,105px);padding:64px 5vw 36px;overflow:auto;backdrop-filter:none;background:radial-gradient(ellipse at 27% 43%,#5870ba26,transparent 44%),#060b1566;color:#f4f7ff}
+body #gate #language{position:fixed;top:18px;right:24px;z-index:5;background:#121c2e!important;font-size:13px;padding:7px 14px;border-radius:20px}
+body #gate .cover{display:flex;align-items:center;flex-direction:column;text-align:center;min-width:0;padding:0}
+body #gate .brand{display:flex;align-items:center;gap:11px;font:650 26px "Segoe UI",sans-serif;letter-spacing:-.8px}
+body #gate .brand svg{width:37px;height:37px;fill:none;stroke:var(--a);stroke-linecap:round}
+body #gate .orbit{display:grid;place-items:center;position:relative;inset:auto;margin:8px auto;width:min(36vw,45vh,430px);height:auto;aspect-ratio:1;border:none;box-shadow:none;transform:none;animation:none;background:radial-gradient(ellipse,#baff3114,transparent 65%)}
+body #gate .orbit:before,body #gate .orbit:after{display:none}
+body #gate .orbit img{width:142%;max-width:none;position:absolute;pointer-events:none;filter:drop-shadow(0 18px 32px #0007)}
+body #gate .motto{font-size:clamp(22px,2.35vw,34px);font-weight:600;margin:0;letter-spacing:.4px;line-height:1.4}
+body #gate .legend{font-size:14px;letter-spacing:.5px;margin-top:12px}
+body #gate #auth.card{width:100%;max-width:none;margin:auto;padding:30px 34px 25px;display:flex;flex-direction:column;gap:13px;background:linear-gradient(135deg,#243149ed,#0e172af5 65%,#192740f0)!important;border:1px solid #90a2c377!important;border-radius:26px!important;backdrop-filter:blur(24px);box-shadow:inset 0 1px 2px #ffffff5c,0 28px 80px #0007}
+body #gate #auth .eyebrow{font:600 11px "Segoe UI",sans-serif;color:var(--a)!important;letter-spacing:2px;margin:0}
+body #gate #auth #welcome{font-size:27px;line-height:1.3;margin:0;letter-spacing:0}
+body #gate #auth #lead{font-size:14px;margin:-6px 0 4px;line-height:1.6}
+body #gate #auth label{font-size:14px;font-weight:500;margin:0;display:block}
+body #gate #auth input{height:44px;margin:6px 0 0}
+body #gate #auth button{width:100%;min-height:43px;margin:0;border-radius:12px}
+body #gate #auth #enter{margin-top:5px}
+body #gate #auth #device{background:#ffffff0b!important;border:1px solid #657590!important;color:#eff5ff!important;font-weight:500}
+body #gate #auth #device:hover{background:#ffffff17!important}
+body #gate #auth #flip{background:transparent!important;border:none!important;color:var(--a)!important;font-size:13px;min-height:26px;padding:0}
+body #gate #auth .fine{font-size:12px;line-height:1.65;margin:0;border-top:1px solid #ffffff20;padding-top:14px}
+body #gate #authErr:empty{display:none}
+@media(max-height:735px){body #gate #auth.card{gap:9px;padding:22px 27px}body #gate #auth #welcome{font-size:23px}body #gate #auth input,body #gate #auth button{min-height:38px;height:38px}body #gate #auth #flip{height:auto}body #gate:not([hidden]){padding-top:60px;padding-bottom:20px}}
+@media(max-width:840px){body #gate:not([hidden]){grid-template-columns:minmax(300px,435px);padding-inline:24px}body #gate .cover{display:none}body #gate #auth .eyebrow{font-size:13px}}
+@media(max-width:800px){body #panel .presets button{padding:8px 5px;font-size:13px}}
+body dialog:is(#settings,#panel,#modal,#profileBox) :is(input:not([type=checkbox]),textarea,select):focus,body #gate #auth input:focus{border-color:var(--a)!important}
+body #settings #link .tabs button.pick,body #panel .presets button[aria-pressed=true][data-policy],body #panel#panel .faces8 button[aria-pressed=true],body #settings #faces button[aria-pressed=true]{background:var(--glow)!important;color:var(--a)!important;border-color:var(--a)!important;box-shadow:inset 0 0 0 1px var(--a)}
+body #panel#panel .presets button[aria-pressed=true]{background:var(--glow)!important;color:var(--a)!important;border-color:var(--a)!important}
+body #settings #apiFields{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:9px 12px}
+body #settings #apiFields>label{grid-column:1/-1;grid-row:auto;min-width:0}
+body #settings #apiFields>label:last-of-type{grid-column:1;grid-row:4}
+body #settings #apiFields #modelsBtn{grid-column:2;grid-row:4;min-height:43px;margin-bottom:3px}
+body #settings #apiFields>p{grid-column:1/-1;grid-row:5;line-height:1.7;margin:4px 0}
+body #settings #apiFields #secret,body #settings #apiFields #model{font-family:inherit}
+body #gate .cover{background:none!important}
+body #gate .cover:before,body #gate .cover:after{display:none}
+body #gate #auth .fine{overflow-wrap:anywhere;text-wrap:pretty}
+body #profileBox #profileForm{display:grid;grid-template-columns:52px 1fr;gap:12px 14px;align-items:center}
+body #profileBox #profileForm>*{grid-column:1/-1;margin:0}
+body #profileBox #profileForm #profileBadge{grid-column:1;width:52px;height:52px;display:grid;place-items:center;align-self:end}
+body #profileBox #profileForm label:has(#profileName){grid-column:2}
+body #profileBox #profileForm #profileError:empty{display:none}
+body #profileBox #profileForm .end{padding-top:14px;border-top:1px solid #ffffff20}
+body #ui #accountPanel>strong{display:block;padding:8px 13px 4px;color:#acbed8;font-size:12px;letter-spacing:1px}
+body #ui #accountPanel #quota .qh{padding-left:4px}
+body #ui #accountPanel .qrow>span{font-variant-numeric:tabular-nums}
+body #ui #accountPanel .qrow>span.low{color:#ff999b}
+body #ui #accountPanel #stamp{overflow-wrap:anywhere}
+body #panel .tile .line>span{min-width:120px;overflow-wrap:anywhere;line-height:1.65}
+body #panel .tile .line:has(.portrait){border-top:1px solid #ffffff1a;padding-top:12px}
+body #panel .tile .faces8{border-top:0;padding-top:0}
+body #panel #panelTitle{font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+body #panel .tile .line:not(.faces8):has(.portrait) button:last-child{color:#ffb1ac!important}
+@media(max-height:635px){body #gate:not([hidden]){padding:48px 20px 12px}body #gate #auth.card{gap:7px;padding:17px 24px}body #gate #auth #welcome{font-size:22px}body #gate #auth input{margin-top:3px}body #gate #language{top:7px;right:10px;min-height:30px;padding:4px 10px}body #gate #auth .fine{padding-top:9px}}

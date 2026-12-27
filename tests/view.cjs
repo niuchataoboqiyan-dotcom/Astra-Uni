@@ -2,14 +2,17 @@ const {JSDOM}=require('jsdom'),fs=require('fs'),assert=require('node:assert/stri
 const data={slots:['Red','Green','Blue'].map((name,i)=>({name,uuid:String(i),type:'api',model:'m'})),projects:{main:{name:'Demo',messages:[]}},drafts:{},user:'Demo',trail:false}
 const dir=fs.mkdtempSync(require('path').join(require('os').tmpdir(),'astra-dom-'))
 const store=require('../app/core.cjs').createStore({data,dir,save(){}},{chat:async s=>s.name==='Red'?'@Green hello':'OK'})
-const w=new JSDOM(fs.readFileSync('app/index.html','utf8'),{runScripts:'outside-only',pretendToBeVisual:true}).window
+const w=new JSDOM(fs.readFileSync('app/index.html','utf8').replace(/<style[^>]*>[\s\S]*?<\/style>/g,''),{runScripts:'outside-only',pretendToBeVisual:true}).window
 w.matchMedia=()=>({matches:true,addEventListener(){}})
 w.HTMLCanvasElement.prototype.getContext=()=>({setTransform(){},clearRect(){}})
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
 w.HTMLDialogElement.prototype.close=function(){this.open=false}
-w.astra={locale:{lang:process.argv[2]||'zh-CN',dictionary:require('../app/en.json')},windows:true,call:async(m,p)=>{if(m==='resumeUI')return store.describe();if(m==='request')return store.request(p.route,p.obj);if(m==='editAgent'){store.lib.edit(p);return store.describe()}throw Error(m)}}
+w.astra={locale:{lang:process.argv[2]||'zh-CN',dictionary:require('../app/en.json')},windows:true,call:async(m,p)=>{if(m==='desktopState')return {supported:false};if(m==='resumeUI')return store.describe();if(m==='request')return store.request(p.route,p.obj);if(m==='editAgent'){store.lib.edit(p);return store.describe()}throw Error(m)}}
 const $=id=>w.document.getElementById(id),wait=()=>new Promise(r=>setTimeout(r,35))
-w.eval(fs.readFileSync('app/studio.js','utf8')+'\n;'+fs.readFileSync('app/ui.js','utf8')+'\n;window.St=Studio')
+w.applyMotion=()=>{}
+w.baked=Array(4).fill('icon.png')
+w.HTMLElement.prototype.scrollIntoView=()=>{}
+w.eval(['vendor/marked.min','vendor/purify.min','preferences','workspace','studio'].map(n=>fs.readFileSync('app/'+n+'.js','utf8')).join('\n;')+'\n;'+fs.readFileSync('app/ui.js','utf8')+'\n;window.St=Studio')
 ;(async()=>{
 await wait()
 assert.equal($('title').textContent,'Demo')
@@ -40,3 +43,4 @@ assert.equal(data.projects[created].policy.members.length,3)
 assert(!data.projects[created].policy.members.includes('0'))
 console.log('PASS UI',w.astra.locale.lang)
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{w.close();fs.rmSync(dir,{recursive:true,force:true})})
+

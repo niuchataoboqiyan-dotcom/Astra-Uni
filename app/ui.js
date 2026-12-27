@@ -38,6 +38,8 @@ function toggleAuth(){
  $('welcome').textContent=creating?tr('创建本机账号'):tr('欢迎回来')
  $('lead').textContent=creating?tr('在这台电脑上单独保存你的项目和对话。'):tr('输入本机账号和密码，继续你的项目。')
  $('repeat').hidden=!creating
+ $('pass').autocomplete=creating?'new-password':'current-password'
+ $('pass2').autocomplete='new-password'
  $('enter').textContent=creating?tr('创建账号'):tr('登录')
  $('flip').textContent=creating?tr('已有本机账号？登录'):tr('首次使用？创建本机账号')
  $('authErr').textContent=''
@@ -67,9 +69,12 @@ const faces=[0,1,2,4,5,6,7,8]
 function paint(el,n){
  const face=n??0
  el.style.setProperty('--c',colors[face])
- const design=face<4?face:[0,2,1,0,2][face-4]
- const hue=face<4?0:[46,62,110,103,139][face-4]
- el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" class="portrait" style="filter:hue-rotate('+hue+'deg)"><use href="#face'+design+'"/></svg>')
+ const img=document.createElement('img')
+ img.src=window.baked[1+face%3]
+ img.alt=''
+ img.className='portrait'
+ img.style.filter='hue-rotate('+Math.floor(face/3)*80+'deg)'
+ el.prepend(img)
 }
 let addAgain=false,picked=0,restart=false,cancelled=false
 function pickFace(id){
@@ -188,6 +193,7 @@ $('modelsBtn').onclick=async()=>{
 }
 let updateTeam
 function boot(info){
+Preferences.init(info.preferences)
 const localStorage={removeItem(key){delete this[key]}}
 let needsNotes=true,notes=[],needsDraft=true
 function view(book){
@@ -228,20 +234,32 @@ const feed=$('feed'),box=$('box'),names=info.names.slice()
 function avatar(el,i,face){paint(el,face??profile.slots[i]?.avatar??0)}
 let count=0,busy=false
 function node(tag,parent,txt='',cls=''){const n=document.createElement(tag);n.className=cls;n.textContent=txt;parent.append(n);return n}
+function needsQuote(data,ref,index){
+ if(!Number.isInteger(ref)||ref<0||ref>=index||data[ref][0]!=='owner')return false
+ // Status entries do not break a run of owner messages.
+ for(const step of [-1,1]){
+  let n=ref+step
+  while(n>=0&&n<index&&data[n][0]===-1)n+=step
+  if(n>=0&&n<index&&data[n][0]==='owner')return true
+ }
+ return false
+}
 function render(data){
 if(count===data.length)return
 const end=!count||feed.scrollHeight-feed.scrollTop-feed.clientHeight<100
 for(let k=count;k<data.length;k++){
 const [i,b,r,t,author,face,,attachments]=data[k]
+if(t&&(!k||new Date(t*1000).toDateString()!==new Date(data[k-1][3]*1000).toDateString()))node('div',feed,new Date(t*1000).toLocaleDateString(lang)+'　'+new Date(t*1000).toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit',hour12:false}),'day')
 if(i<0){node('div',feed,translateNote(b),'note');continue}
-const row=node('div',feed,'','row'+(i==='owner'?' own':''));row.id='m'+k;row.style.setProperty('--c',colors[face??0])
-if(i==='owner')node('i',row,Array.from(author||profile.user)[0].toUpperCase(),'person');else avatar(node('i',row),i,face);const wrap=node('div',row,'','wrap'),label=node('label',wrap,author||names[i])
+const row=node('div',feed,'',i==='owner'?'mine own':'msg');row.id='m'+k;row.style.setProperty('--c',colors[face??0])
+if(i==='owner')node('i',row,Array.from(author||profile.user)[0].toUpperCase(),'person');else {const av=node('span',row,'','av');avatar(av,i,face)}const wrap=node('div',row,'','wrap'),label=node('label',wrap,author||names[i])
 node('time',label,t?new Date(t*1000).toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit',hour12:false}):tr('历史记录'))
-const bubble=node('article',wrap)
-if(r!=null&&data[r]){const q=node('blockquote',bubble,(data[r][4]||names[data[r][0]])+'  ·  '+data[r][1]);q.onclick=()=>{const m=$('m'+r);m.scrollIntoView({behavior:'smooth',block:'center'});m.classList.add('flash');setTimeout(()=>m.classList.remove('flash'),1600)}}
-bubble.append(document.createTextNode(b))
+label.className='author';label.querySelector('time').className='time';const bubble=node('article',wrap)
+if(Number.isInteger(r)&&r>=0&&r<k&&data[r]){const q=node('blockquote',bubble,(data[r][4]||names[data[r][0]])+'  ·  '+data[r][1]);q.classList.toggle('optionalQuote',!needsQuote(data,r,k));q.onclick=()=>{const m=$('m'+r);m.scrollIntoView({behavior:'smooth',block:'center'});m.classList.add('flash');setTimeout(()=>m.classList.remove('flash'),1600)}}
+Workspace.markdown(bubble,b)
 renderMessageAttachments(bubble,attachments)
 const saveNote=node('button',wrap,tr('＋ 加入项目共识'),'remember')
+Workspace.actions(wrap,k,data)
 saveNote.onclick=async()=>{
  const chosen=window.getSelection()
  const text=chosen&&bubble.contains(chosen.anchorNode)&&bubble.contains(chosen.focusNode)?chosen.toString().trim():''
@@ -249,13 +267,19 @@ saveNote.onclick=async()=>{
 }
 
 }
-count=data.length;if(end)feed.scrollTop=feed.scrollHeight
+const first=!count;count=data.length;if(end&&(first||Preferences.value.scroll))feed.scrollTop=feed.scrollHeight;if(first){
+ const last=feed.lastElementChild
+ const settle=()=>{if(last&&last===feed.lastElementChild&&!feed.hidden)feed.scrollTop=feed.scrollHeight}
+ requestAnimationFrame(settle)
+ const timer=setTimeout(settle,350)
+ feed.addEventListener('wheel',()=>clearTimeout(timer),{once:true,passive:true})
+}
 }
 let currentPolicy=null,policyKey='',pid=info.pid||'main',seq=0,rec=null,signature=''
-const mobile=()=>innerWidth<=720,err=$('err'),mic=$('mic')
-document.body.classList.toggle('hide',mobile())
+const mobile=()=>innerWidth<=960,err=$('err'),mic=$('mic')
+document.body.classList.toggle('hide',mobile()||Preferences.value.collapsed)
 $('toggle').onclick=()=>document.body.classList.toggle('hide')
-document.querySelector('main').addEventListener('click',e=>{if(mobile()&&e.target!==$('toggle'))document.body.classList.add('hide')})
+document.querySelector('main').addEventListener('click',e=>{if(mobile()&&!e.target.closest('#toggle'))document.body.classList.add('hide')})
 function resize(){box.style.height='auto';box.style.height=box.scrollHeight+'px'}
 box.oninput=()=>{call('request',{route:'/draft',obj:{id:pid,text:box.value}});localStorage['draft:'+pid]=box.value;resize();suggest()}
 function select(id){
@@ -265,7 +289,7 @@ function select(id){
  $('mode').value='chat'
  closeList()
  if(rec){const r=rec;finish();r.abort()}
- needsDraft=true;localStorage.project=pid=id;signature='';count=0;feed.replaceChildren();err.textContent=''
+ needsDraft=true;localStorage.project=pid=id;signature='';count=0;if(feed.contains($('sky')))document.querySelector('aside h1').after($('sky'));feed.replaceChildren();err.textContent=''
  box.value=localStorage['draft:'+pid]||'';resize()
  if(mobile())document.body.classList.add('hide')
  refresh()
@@ -280,24 +304,29 @@ async function refresh(){
  Studio.pulse(d)
 
  if(needsDraft){if(!box.value)box.value=d.draft||'';needsDraft=false;resize()}
+ const order=Preferences.value.order
+ if(order==='recent')d.projects.sort((a,b)=>b[3]-a[3])
+ if(order==='name')d.projects.sort((a,b)=>a[1].localeCompare(b[1],lang,{numeric:true,sensitivity:'base'}))
  const key=JSON.stringify(d.projects)
  if(key!==signature){
  signature=key;$('projects').replaceChildren()
- for(const [id,name,len] of d.projects){
- const row=node('div',$('projects'),'',id===pid?'project active':'project')
+ const groups=new Map()
+ for(const [id,name,len,,group] of d.projects){
+ const parent=group?(groups.get(group)||(()=>{const block=node('div',$('projects'),'','folderGroup');node('strong',block,group);groups.set(group,block);return block})()):$('projects')
+ const row=node('div',parent,'',id===pid?'project active':'project')
  const btn=node('button',row,name,id===pid?'active':len>Number(localStorage['seen:'+id]||0)?'unread':'')
  const more=node('button',row,'⋯','more')
  more.title=name+tr(' 的项目操作')
  more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();action={id,name,len};menu.hidden=false;menu.style.left=Math.max(5,r.right-144)+'px';menu.style.top=(r.bottom+110<innerHeight?r.bottom:r.top-105)+'px'}
- btn.dataset.project=id;btn.title=name;btn.onclick=()=>select(id)
+ const text=node('span',document.createDocumentFragment(),name);btn.replaceChildren(text);btn.insertAdjacentHTML('afterbegin',["<svg viewBox=\"0 0 24 24\"><path d=\"M3 17V6q0-2 2-2h14q2 0 2 2v10q0 2-2 2H9l-6 4z\" style=\"stroke-width:1.65\"></path></svg>", "<svg viewBox=\"0 0 24 24\"><path d=\"M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z\" style=\"stroke-width:1.65\"></path></svg>"][id===pid?0:1]);btn.dataset.project=id;btn.title=name;btn.onclick=()=>select(id)
  if(id===pid){$('title').textContent=document.title=name;$('scope').textContent='✦　'+name;localStorage['seen:'+id]=len}
  }}
  if(needsNotes||JSON.stringify(notes)!==JSON.stringify(d.notes)){renderNotes(d.notes);needsNotes=false}
- render(d.messages)
+ render(d.messages);Workspace.update(d)
  $('state').textContent=d.live?(d.live.pending.length?tr('待确认'):d.live.paused?tr('已暂停'):tr('讨论中')):tr('已连接')
  const projectButton=$('projects').querySelector('.project.active>button')
  if(projectButton)projectButton.title=d.live?$('state').textContent:$('title').textContent
- for(const row of $('projects').children){
+ for(const row of $('projects').querySelectorAll('.project')){
  const btn=row.firstElementChild
  const flag=d.activity?.[btn.dataset.project]
  btn.dataset.activity=flag?tr(flag):''
@@ -318,16 +347,32 @@ document.addEventListener('click',()=>menu.hidden=true)
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.hidden=true})
 document.querySelector('aside').onscroll=()=>menu.hidden=true
 window.onresize=()=>menu.hidden=true
-for(const a of ['create','rename','remove'])$(a).onclick=async()=>{
+$('create').title=lang==='en'?'Shift + click to name and configure':'按住 Shift 点击可先命名并配置成员'
+for(const a of ['create','rename','remove'])$(a).onclick=async event=>{
  menu.hidden=true
  const {id,name,len}=a==='create'?{id:pid,name:''}:action
  try{
  if(a==='remove'){
- if(!confirm(tr('删除「')+name+tr('」及其 ')+len+tr(' 条聊天记录和本机草稿？工作台记录无法恢复，Codex 本地会话仍保留。')))return
- const next=await post('delete',id,name,len)
- localStorage.removeItem('draft:'+id);localStorage.removeItem('seen:'+id)
- if(pid===id)select(next);else refresh()
+ if(!confirm(lang==='en'?'Move project to trash?':'将项目移至回收站？可在项目管理中恢复。'))return
+ const result=await call('request',{route:'/organize',obj:{id,action:'trash'}})
+ if(result.status!==200)return alert(lang==='en'?'Finish pending tasks first.':'请先结束任务和待跟进事项。')
+ if(pid===id)select(result.data.id);else refresh()
  return
+ }
+ if(a==='create'&&!event.shiftKey&&!Preferences.value.setup){
+  const button=$('create')
+  button.disabled=true
+  try{
+   const names=new Set(Array.from($('projects').querySelectorAll('.project'),row=>row.firstElementChild.title))
+   const base=lang==='en'?'New project':'新项目'
+   let title=base
+   for(let n=2;names.has(title);n++)title=base+' '+n
+   const next=await post('create',id,title)
+   if(!$('filter').hidden)$('search').click()
+   select(next)
+   box.focus()
+  }finally{button.disabled=false}
+  return
  }
  const text=await edit(a==='create'?tr('新项目名称'):tr('修改项目名称'),name)
  if(!text||text===name)return
@@ -397,6 +442,7 @@ function renderPendingAttachments(){
  })
 }
 async function addFiles(source){
+ if(readingFiles||sending)return
  const projectAtPick=pid,files=Array.from(source||[])
  if(!files.length)return
  const size=files.reduce((sum,file)=>sum+file.size,0)+pendingAttachments.reduce((sum,file)=>sum+file.size,0)
@@ -437,7 +483,7 @@ $('send').onclick=send;box.onkeydown=e=>{
  if(e.key==='Tab'||(e.key==='Enter'&&!e.shiftKey)){e.preventDefault();place(choices[cursor],atStart,box.selectionStart);return}
  closeList()
  }
- if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}
+ if(e.key==='Enter'&&!e.shiftKey&&(Preferences.value.send==='enter'||e.ctrlKey||e.metaKey)){e.preventDefault();send()}
 }
 async function syncQuota(force=false){
  if($('reload').disabled)return
@@ -452,11 +498,12 @@ async function syncQuota(force=false){
  rows.forEach((row,i)=>{
  if(row==='empty'||!profile.slots[i])return;const det=node('details',$('limits'));det.open=!!opened[i]
  const title=node('summary',det,'','qrow')
- avatar(node('div',title,names[i]),i)
+ const cell=node('div',title);avatar(cell,i);node('span',cell,names[i],'agent-name').title=names[i]
  const info=node('div',det,'','reset');if(row==='api'){node('span',title,'API');info.textContent=tr('额度请到服务商后台查看');return}
  for(const key of [300,10080]){
  const [left,t]=row?.[key]||[]
  const v=node('span',title,left==null?'—':left+'%')
+ v.classList.toggle('missing',left==null);v.classList.toggle('low',left!=null&&left<=15)
  v.style.setProperty('--pct',(left||0)+'%')
  v.style.setProperty('--ink',left<=15?'#ff606e':colors[profile.slots[i].avatar])
  node('div',info,(key===300?tr('5 小时'):tr('每周'))+' · '+(t?new Date(t*1000).toLocaleString(lang,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+tr(' 重置'):tr('未获取重置时间')))
@@ -487,6 +534,7 @@ updateTeam=()=>{
  syncQuota()
 }
 Studio.init({get:()=>({id:pid,policy:currentPolicy,profile}),refresh,changed:r=>{profile=r;updateTeam();roster();refresh()}})
+Workspace.init({pid:()=>pid,select,refresh,edit,addFiles})
 updateTeam();setInterval(()=>syncQuota(),120000)
 select(pid);setInterval(refresh,1000)
 }
@@ -497,11 +545,29 @@ call('resumeUI').then(r=>{
 })
 
 ﻿function accountOpen(open){
- $('accountPanel').hidden=!open
+ const panel=$('accountPanel')
+ if(open){
+  panel.hidden=false
+  placeAccount()
+  if(!panel.matches(':popover-open'))panel.showPopover()
+  panel.scrollTop=0
+ }else{
+  if(panel.matches(':popover-open'))panel.hidePopover()
+  panel.hidden=true
+ }
  $('accountBtn').setAttribute('aria-expanded',String(open))
 }
+function placeAccount(){
+ const r=$('accountBtn').getBoundingClientRect(),p=$('accountPanel')
+ const bottom=Math.max(14,innerHeight-r.top+9)
+ p.style.setProperty('--panel-bottom',bottom+'px')
+ p.style.setProperty('--panel-height',Math.max(180,innerHeight-bottom-16)+'px')
+ p.style.setProperty('--panel-x',Math.max(14,Math.min(r.left,innerWidth-360))+'px')
+}
+addEventListener('resize',()=>{if(!$('accountPanel').hidden)placeAccount()})
+document.querySelector('aside').addEventListener('scroll',()=>{if(!$('accountPanel').hidden)placeAccount()})
 $('accountBtn').onclick=()=>accountOpen($('accountPanel').hidden)
-document.addEventListener('click',e=>{if(!$('accountBtn').contains(e.target))accountOpen(false)})
+document.addEventListener('click',e=>{if(!$('account').contains(e.target)||e.target.closest('#profileEdit,#prefs,#signout,#studio,#localeSide'))accountOpen(false)})
 document.addEventListener('focusin',e=>{if(!$('account').contains(e.target))accountOpen(false)})
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('accountPanel').hidden){accountOpen(false);$('accountBtn').focus()}
@@ -555,5 +621,5 @@ $('profileForm').onsubmit=async e=>{
  e.preventDefault()
  const r=await call('appearance',{displayName:$('profileName').value,trail:$('trailOn').checked})
  if(r.error){$('profileError').textContent=r.error;return}
- profile=r;updateTeam();$('profileBox').close()
+ profile=r;updateTeam();if($('profileBox').open)$('profileBox').close();else $('profileError').textContent=lang==='en'?'Saved':'已保存'
 }
